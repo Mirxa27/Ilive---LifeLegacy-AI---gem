@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { ViewState, UserProfileData } from './types';
-import StorageService from './services/storageService';
+import authService from './services/authService';
+import databaseService from './services/databaseService';
 import { 
   Home,
   User,
@@ -73,27 +74,51 @@ const App = () => {
     checkAuthAndRedirect();
   }, []);
 
-  const checkAuthAndRedirect = () => {
-    const isAuthenticated = StorageService.Auth.isAuthenticated();
-    
-    if (!isAuthenticated) {
+  const checkAuthAndRedirect = async () => {
+    try {
+      const user = await authService.getCurrentUser();
+
+      if (!user) {
         setCurrentView(ViewState.LANDING);
         return;
-    }
+      }
 
-    // If authenticated, load profile
-    const profile = StorageService.Profile.getProfile();
-    setUserProfile(profile);
+      // If authenticated, load profile from database
+      const profile = await databaseService.getProfile(user.id);
 
-    // Check onboarding
-    const onboarded = StorageService.AppState.isOnboarded();
-    if (!onboarded) {
-        setCurrentView(ViewState.ONBOARDING);
-    } else {
-        // Default to Home/Feed if already on a main view, or keep current if valid
-        if (currentView === ViewState.LANDING || currentView === ViewState.ONBOARDING) {
-             setCurrentView(ViewState.HOME);
+      if (profile) {
+        setUserProfile({
+          name: profile.name || 'Legacy User',
+          bio: profile.bio || '',
+          email: profile.email || user.email,
+          avatar_url: profile.avatar_url,
+          personality_archetype: profile.personality_archetype,
+          personality_traits: profile.personality_traits,
+        });
+
+        // Check onboarding - if personality traits exist, user has been onboarded
+        const hasCompletedOnboarding = !!profile.personality_archetype;
+
+        if (!hasCompletedOnboarding) {
+          setCurrentView(ViewState.ONBOARDING);
+        } else {
+          if (currentView === ViewState.LANDING || currentView === ViewState.ONBOARDING) {
+            setCurrentView(ViewState.HOME);
+          }
         }
+      } else {
+        // Profile doesn't exist, initialize it
+        const newProfile = await databaseService.initializeUserProfile(user.id, user.email || '');
+        setUserProfile({
+          name: newProfile.name || 'Legacy User',
+          bio: newProfile.bio || '',
+          email: newProfile.email || user.email,
+        });
+        setCurrentView(ViewState.ONBOARDING);
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+      setCurrentView(ViewState.LANDING);
     }
   };
 
@@ -101,18 +126,38 @@ const App = () => {
       checkAuthAndRedirect();
   };
 
-  const handleLogout = () => {
-      if (confirm("Are you sure you want to sign out?")) {
-          StorageService.Auth.logout();
-          setCurrentView(ViewState.LANDING);
+  const handleLogout = async () => {
+    if (confirm("Are you sure you want to sign out?")) {
+      try {
+        await authService.logout();
+        setCurrentView(ViewState.LANDING);
+        setUserProfile({
+          name: 'Legacy User',
+          bio: 'Preserving my story for the future.',
+          email: 'user@example.com'
+        });
+      } catch (error) {
+        console.error('Logout failed:', error);
       }
+    }
   };
 
-  const handleSaveProfile = (newProfile: UserProfileData) => {
-    if (StorageService.Profile.saveProfile(newProfile)) {
+  const handleSaveProfile = async (newProfile: UserProfileData) => {
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) throw new Error('Not authenticated');
+
+      await databaseService.upsertProfile(user.id, {
+        name: newProfile.name,
+        bio: newProfile.bio,
+        email: newProfile.email,
+        avatar_url: newProfile.avatar_url,
+      });
+
       setUserProfile(newProfile);
       showToast("Profile updated successfully", 'success');
-    } else {
+    } catch (error) {
+      console.error('Profile save failed:', error);
       showToast("Failed to save profile", 'error');
     }
   };
@@ -123,9 +168,27 @@ const App = () => {
     setFabOpen(false);
   };
 
-  const handleOnboardingComplete = (suggestedView?: ViewState) => {
-    const profile = StorageService.Profile.getProfile();
-    setUserProfile(profile); 
+  const handleOnboardingComplete = async (suggestedView?: ViewState) => {
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) throw new Error('Not authenticated');
+
+      // Reload profile from database to get latest personality data
+      const profile = await databaseService.getProfile(user.id);
+      if (profile) {
+        setUserProfile({
+          name: profile.name || 'Legacy User',
+          bio: profile.bio || '',
+          email: profile.email || user.email,
+          avatar_url: profile.avatar_url,
+          personality_archetype: profile.personality_archetype,
+          personality_traits: profile.personality_traits,
+        });
+      }
+    } catch (error) {
+      console.error('Failed to load profile after onboarding:', error);
+    }
+
     setCurrentView(suggestedView || ViewState.HOME);
   };
 

@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Volume2, FileAudio, Play, Loader2, Upload, StopCircle, Music, Wand2, Settings, Key, Plus, Trash, Check, Star, AlertCircle, Activity, X } from 'lucide-react';
-import { transcribeAudio, generateSpeech, playPCMData } from '../services/geminiService';
+import { geminiService } from '../services/geminiServiceSecure';
 import { ElevenLabsService } from '../services/elevenLabsService';
-import StorageService from '../services/storageService';
+import authService from '../services/authService';
+import databaseService from '../services/databaseService';
 import { ElevenLabsVoice, UserProfileData } from '../types';
 
 declare var Toastify: any;
@@ -50,12 +51,23 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
 
     // Initial Load
     useEffect(() => {
-        const storedKey = StorageService.Integrations.getElevenLabsKey();
-        if (storedKey) {
-            setElevenKey(storedKey);
-            fetchElevenVoices(storedKey);
-        }
+        loadVoicePreferences();
     }, []);
+
+    const loadVoicePreferences = async () => {
+        try {
+            const user = await authService.getCurrentUser();
+            if (!user) return;
+
+            const prefs = await databaseService.getVoicePreferences(user.id);
+            if (prefs?.elevenlabs_api_key) {
+                setElevenKey(prefs.elevenlabs_api_key);
+                fetchElevenVoices(prefs.elevenlabs_api_key);
+            }
+        } catch (error) {
+            console.error('Failed to load voice preferences:', error);
+        }
+    };
 
     // Set voice from profile on mount
     useEffect(() => {
@@ -83,11 +95,28 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         }
     };
 
-    const handleSaveKey = () => {
-        StorageService.Integrations.saveElevenLabsKey(elevenKey);
-        fetchElevenVoices(elevenKey);
-        setShowSettings(false);
-        if (typeof Toastify !== 'undefined') Toastify({ text: "API Key Saved", style: { background: "#10b981" } }).showToast();
+    const handleSaveKey = async () => {
+        try {
+            const user = await authService.getCurrentUser();
+            if (!user) throw new Error('Not authenticated');
+
+            await databaseService.upsertVoicePreferences(user.id, {
+                elevenlabs_api_key: elevenKey,
+                voice_provider: voiceProvider,
+                preferred_voice_id: voiceProvider === 'elevenlabs' ? selectedElevenVoiceId : selectedVoice,
+            });
+
+            fetchElevenVoices(elevenKey);
+            setShowSettings(false);
+            if (typeof Toastify !== 'undefined') {
+                Toastify({ text: "API Key Saved", style: { background: "#10b981" } }).showToast();
+            }
+        } catch (error) {
+            console.error('Failed to save key:', error);
+            if (typeof Toastify !== 'undefined') {
+                Toastify({ text: "Failed to save API Key", style: { background: "#ef4444" } }).showToast();
+            }
+        }
     };
 
     const drawWaveform = (buffer: AudioBuffer) => {
@@ -219,13 +248,17 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         setError(null);
         try {
             const base64 = audioFile.data.split(',')[1];
-            const text = await transcribeAudio(base64, audioFile.type);
+            const text = await geminiService.transcribeAudio(base64);
             setTranscription(text);
-            if (typeof Toastify !== 'undefined') Toastify({ text: "Transcription complete!", style: { background: "#10b981" } }).showToast();
+            if (typeof Toastify !== 'undefined') {
+                Toastify({ text: "Transcription complete!", style: { background: "#10b981" } }).showToast();
+            }
         } catch (error: any) {
             console.error(error);
             setError("Transcription failed. The audio might be too long or unclear. Please try again.");
-            if (typeof Toastify !== 'undefined') Toastify({ text: "Transcription failed.", style: { background: "#ef4444" } }).showToast();
+            if (typeof Toastify !== 'undefined') {
+                Toastify({ text: "Transcription failed.", style: { background: "#ef4444" } }).showToast();
+            }
         } finally {
             setLoading(false);
         }

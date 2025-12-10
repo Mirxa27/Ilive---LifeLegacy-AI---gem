@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Mic, Video, Hourglass, Shield, Sparkles as SparkleIcon, Play, Feather } from 'lucide-react';
+import { ArrowRight, Mic, Video, Hourglass, Shield, Sparkles as SparkleIcon, Play, Feather, AlertCircle, Loader } from 'lucide-react';
 import Logo from './Logo';
-import StorageService from '../services/storageService';
+import authService from '../services/authService';
+import databaseService from '../services/databaseService';
+import { validateData, LoginSchema, SignupSchema, ValidationError } from '../services/validationService';
 
 interface LandingPageProps {
     onLoginSuccess: () => void;
@@ -19,7 +21,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
     const [isSignUp, setIsSignUp] = useState(true);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
-    
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [error, setError] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+
     // Vanta Ref
     const vantaRef = useRef<HTMLDivElement>(null);
     const [vantaEffect, setVantaEffect] = useState<any>(null);
@@ -70,12 +76,61 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
         };
     }, [vantaEffect]);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!email) return;
-        const userName = name || 'Legacy User';
-        StorageService.Auth.login(userName, email);
-        onLoginSuccess();
+        setError(null);
+        setIsLoading(true);
+
+        try {
+            if (isSignUp) {
+                // Validate signup data
+                const validationData = validateData(SignupSchema, {
+                    email,
+                    password,
+                    confirmPassword,
+                });
+
+                // Create account
+                const session = await authService.signup(email, password);
+
+                // Initialize user profile
+                await databaseService.initializeUserProfile(
+                    session.user.id,
+                    email
+                );
+
+                // Update profile with name if provided
+                if (name) {
+                    await databaseService.upsertProfile(session.user.id, {
+                        name,
+                        email,
+                        bio: 'Preserving my story for the future.',
+                    });
+                }
+
+                onLoginSuccess();
+            } else {
+                // Validate login data
+                const validationData = validateData(LoginSchema, {
+                    email,
+                    password,
+                });
+
+                await authService.login(email, password);
+                onLoginSuccess();
+            }
+        } catch (err) {
+            if (err instanceof ValidationError) {
+                const firstError = Object.values(err.errors)[0];
+                setError(firstError || 'Validation failed');
+            } else if (err instanceof Error) {
+                setError(err.message);
+            } else {
+                setError(isSignUp ? 'Failed to create account' : 'Failed to sign in');
+            }
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -175,12 +230,18 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
                         </div>
 
                         <form onSubmit={handleSubmit} className="space-y-5">
+                            {error && (
+                                <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-3 items-start">
+                                    <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+                                    <p className="text-sm text-red-700">{error}</p>
+                                </div>
+                            )}
+
                             {isSignUp && (
                                 <div>
                                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Full Name</label>
-                                    <input 
-                                        type="text" 
-                                        required 
+                                    <input
+                                        type="text"
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
                                         className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all"
@@ -188,24 +249,64 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
                                     />
                                 </div>
                             )}
+
                             <div>
                                 <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
-                                <input 
-                                    type="email" 
-                                    required 
+                                <input
+                                    type="email"
+                                    required
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all"
+                                    disabled={isLoading}
+                                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
                                     placeholder="e.g. john@example.com"
                                 />
                             </div>
 
-                            <button 
-                                type="submit" 
-                                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-2 mt-4"
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Password</label>
+                                <input
+                                    type="password"
+                                    required
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    disabled={isLoading}
+                                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
+                                    placeholder="••••••••"
+                                />
+                            </div>
+
+                            {isSignUp && (
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Confirm Password</label>
+                                    <input
+                                        type="password"
+                                        required
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        disabled={isLoading}
+                                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
+                                        placeholder="••••••••"
+                                    />
+                                </div>
+                            )}
+
+                            <button
+                                type="submit"
+                                disabled={isLoading}
+                                className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-600 text-white font-bold py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-2 mt-4 disabled:opacity-50"
                             >
-                                {isSignUp ? 'Start Free' : 'Access Vault'}
-                                <ArrowRight className="w-4 h-4 text-legacy-gold" />
+                                {isLoading ? (
+                                    <>
+                                        <Loader className="w-4 h-4 animate-spin" />
+                                        Processing...
+                                    </>
+                                ) : (
+                                    <>
+                                        {isSignUp ? 'Start Free' : 'Access Vault'}
+                                        <ArrowRight className="w-4 h-4 text-legacy-gold" />
+                                    </>
+                                )}
                             </button>
                         </form>
 

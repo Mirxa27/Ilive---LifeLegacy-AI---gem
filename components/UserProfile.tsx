@@ -2,7 +2,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User, Camera, Save, CheckCircle2, Palette, Upload, Layout, Wand2, Sparkles, Sliders, Users, Shield, UserPlus, Trash2, Mail, Heart, ScanFace, Loader2 } from 'lucide-react';
 import { UserProfileData, AvatarConfig, PersonalityProfile, FamilyMember, LegacySettings } from '../types';
-import StorageService from '../services/storageService';
+import authService from '../services/authService';
+import databaseService from '../services/databaseService';
 import AvatarScanner from './AvatarScanner';
 
 interface UserProfileProps {
@@ -64,10 +65,30 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
       setMode('create');
       setAvatarConfig(profile.avatarConfig);
     }
-    // Load Family Data
-    setFamilyMembers(StorageService.Family.getAll());
-    setLegacySettings(StorageService.Legacy.getSettings());
+    // Load Family Data from Database
+    loadFamilyMembers();
   }, [profile.avatarConfig]);
+
+  const loadFamilyMembers = async () => {
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) return;
+
+      const members = await databaseService.getFamilyMembers(user.id);
+      setFamilyMembers(members as any[]);
+
+      const legacySettings = await databaseService.getLegacySettings(user.id);
+      if (legacySettings) {
+        setLegacySettings({
+          executorEmail: legacySettings.post_mortem_contact_email || '',
+          activationDate: legacySettings.created_at || '',
+          isEnabled: legacySettings.allow_ai_continuation || false
+        });
+      }
+    } catch (error) {
+      console.error('Failed to load family members:', error);
+    }
+  };
 
   useEffect(() => {
     setFormData(profile);
@@ -179,30 +200,70 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
   };
 
   // Family Handlers
-  const handleAddFamilyMember = () => {
-      if(!newMember.name) return;
-      const member: FamilyMember = {
-          id: Date.now().toString(),
-          name: newMember.name,
-          relation: newMember.relation || 'Family',
-          avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${newMember.name}&backgroundColor=e2e8f0`
+  const handleAddFamilyMember = async () => {
+    if (!newMember.name) return;
+
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) throw new Error('Not authenticated');
+
+      const member = {
+        name: newMember.name,
+        relationship: newMember.relation || 'Family',
+        avatar_url: `data:image/svg+xml;base64,${btoa(`<svg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#0ea5e9"/><text x="50" y="55" font-size="40" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="white">${(newMember.name || '').charAt(0).toUpperCase()}</text></svg>`)}`
       };
-      StorageService.Family.add(member);
-      setFamilyMembers(StorageService.Family.getAll());
+
+      await databaseService.addFamilyMember(user.id, member);
+      await loadFamilyMembers();
       setNewMember({ name: '', relation: '' });
-      if (typeof Toastify !== 'undefined') Toastify({ text: "Family member added", style: { background: "#10b981" } }).showToast();
-  };
 
-  const handleRemoveFamilyMember = (id: string) => {
-      if(confirm("Remove this person from your family tree?")) {
-          StorageService.Family.remove(id);
-          setFamilyMembers(StorageService.Family.getAll());
+      if (typeof Toastify !== 'undefined') {
+        Toastify({ text: "Family member added", style: { background: "#10b981" } }).showToast();
       }
+    } catch (error) {
+      console.error('Failed to add family member:', error);
+      if (typeof Toastify !== 'undefined') {
+        Toastify({ text: "Failed to add family member", style: { background: "#ef4444" } }).showToast();
+      }
+    }
   };
 
-  const handleSaveLegacy = () => {
-      StorageService.Legacy.saveSettings(legacySettings);
-      if (typeof Toastify !== 'undefined') Toastify({ text: "Legacy settings updated", style: { background: "#10b981" } }).showToast();
+  const handleRemoveFamilyMember = async (id: string) => {
+    if (confirm("Remove this person from your family tree?")) {
+      try {
+        await databaseService.deleteFamilyMember(id);
+        await loadFamilyMembers();
+        if (typeof Toastify !== 'undefined') {
+          Toastify({ text: "Family member removed", style: { background: "#10b981" } }).showToast();
+        }
+      } catch (error) {
+        console.error('Failed to remove family member:', error);
+        if (typeof Toastify !== 'undefined') {
+          Toastify({ text: "Failed to remove family member", style: { background: "#ef4444" } }).showToast();
+        }
+      }
+    }
+  };
+
+  const handleSaveLegacy = async () => {
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) throw new Error('Not authenticated');
+
+      await databaseService.upsertLegacySettings(user.id, {
+        post_mortem_contact_email: legacySettings.executorEmail,
+        allow_ai_continuation: legacySettings.isEnabled,
+      });
+
+      if (typeof Toastify !== 'undefined') {
+        Toastify({ text: "Legacy settings updated", style: { background: "#10b981" } }).showToast();
+      }
+    } catch (error) {
+      console.error('Failed to save legacy settings:', error);
+      if (typeof Toastify !== 'undefined') {
+        Toastify({ text: "Failed to save legacy settings", style: { background: "#ef4444" } }).showToast();
+      }
+    }
   };
 
   const inputClass = "w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-xl px-4 py-3 focus:bg-white focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 outline-none transition-all duration-200 placeholder:text-slate-400";
