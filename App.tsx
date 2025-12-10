@@ -39,15 +39,14 @@ const DigitalSelf = React.lazy(() => import('./components/DigitalSelf'));
 const LifeJournal = React.lazy(() => import('./components/LifeJournal'));
 
 // Toast Helper
-declare var Toastify: any;
 const showToast = (text: string, type: 'info' | 'error' | 'success' = 'info') => {
-  if (typeof Toastify !== 'undefined') {
+  if (typeof window !== 'undefined' && (window as any).Toastify) {
     const colors = {
       info: '#0ea5e9',
       error: '#ef4444',
       success: '#10b981'
     };
-    Toastify({
+    (window as any).Toastify({
       text,
       duration: 3000,
       gravity: "top",
