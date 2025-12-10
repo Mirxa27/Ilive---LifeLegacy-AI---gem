@@ -179,18 +179,18 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                 // For now, we'll show a placeholder
                 setTranscription("Transcription feature temporarily unavailable. Please use the main gemini service integration.");
                 const reader = new FileReader();
-                reader.onload = () => {
+                reader.onload = async () => {
                     if (reader.result) {
                         setAudioFile({
                             data: reader.result as string,
                             type: file.type,
                             name: file.name
                         });
-                        
+
                         // Decode for Visualization
                         try {
                             const arrayBuffer = await file.arrayBuffer();
-                            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
                             const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
                             // Small delay to ensure canvas is rendered
                             setTimeout(() => drawWaveform(audioBuffer), 100);
