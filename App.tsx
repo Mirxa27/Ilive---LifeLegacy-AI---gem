@@ -71,7 +71,16 @@ const App = () => {
 
   // Check Auth and Onboarding status on load
   useEffect(() => {
-    checkAuthAndRedirect();
+    const initializeAuth = async () => {
+      try {
+        await checkAuthAndRedirect();
+      } catch (error) {
+        console.error('Failed to initialize auth:', error);
+        setCurrentView(ViewState.LANDING);
+      }
+    };
+
+    initializeAuth();
   }, []);
 
   const checkAuthAndRedirect = async () => {

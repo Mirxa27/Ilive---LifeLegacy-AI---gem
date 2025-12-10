@@ -70,9 +70,12 @@ export interface UserProfileData {
   name: string;
   bio: string;
   avatar?: string;
+  avatar_url?: string;
   email?: string;
   avatarConfig?: AvatarConfig;
   personality?: PersonalityProfile;
+  personality_archetype?: string;
+  personality_traits?: any;
   voicePreference?: VoicePreference;
 }
 
