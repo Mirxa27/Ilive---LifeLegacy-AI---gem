@@ -2,23 +2,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { ViewState, UserProfileData } from './types';
 import authService from './services/authService';
 import databaseService from './services/databaseService';
-import { 
-  Home,
-  User,
-  Book,
-  Menu,
-  X,
-  Plus,
-  Settings,
-  Mic,
-  Video,
-  Image as ImageIcon,
-  MessageSquare,
-  LogOut,
-  Sparkles,
-  HeartHandshake,
-  ChevronRight
-} from 'lucide-react';
+import { Hop as Home, User, Book, Menu, X, Plus, Settings, Mic, Video, Image as ImageIcon, MessageSquare, LogOut, Sparkles, HeartHandshake, ChevronRight } from 'lucide-react';
 
 import Logo from './components/Logo';
 import Loading from './components/Loading';
