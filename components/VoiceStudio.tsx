@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Volume2, FileAudio, Play, Loader2, Upload, StopCircle, Music, Wand2, Settings, Key, Plus, Trash, Check, Star, AlertCircle, Activity, X } from 'lucide-react';
+import { Mic, Volume2, File as FileAudio, Play, Loader as Loader2, Upload, CircleStop as StopCircle, Music, Wand as Wand2, Settings, Key, Plus, Trash, Check, Star, CircleAlert as AlertCircle, Activity, X } from 'lucide-react';
 import { generateSpeech, playPCMData } from '../services/geminiService';
 import { ElevenLabsService } from '../services/elevenLabsService';
 import authService from '../services/authService';
@@ -178,6 +178,8 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                 // Note: This would need the transcribeAudio function from geminiService
                 // For now, we'll show a placeholder
                 setTranscription("Transcription feature temporarily unavailable. Please use the main gemini service integration.");
+                const reader = new FileReader();
+                reader.onload = () => {
                     if (reader.result) {
                         setAudioFile({
                             data: reader.result as string,
