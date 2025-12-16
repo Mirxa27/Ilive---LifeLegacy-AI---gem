@@ -15,7 +15,7 @@ interface SkeletonProps {
 export const Skeleton: React.FC<SkeletonProps> = ({ className }) => (
   <div
     className={cn(
-      'animate-pulse bg-gradient-to-r from-muted via-muted/50 to-muted bg-[length:200%_100%] animate-shimmer rounded-lg',
+      'animate-pulse bg-gradient-to-r from-muted via-muted/50 to-muted rounded-lg',
       className
     )}
   />
@@ -88,7 +88,7 @@ export const SkeletonFeedItem: React.FC<{ className?: string }> = ({ className }
       </div>
       <Skeleton className="w-5 h-5 rounded" />
     </div>
-    <div className="pl-13 border-l-2 border-border pl-4 ml-4">
+    <div className="pl-13 border-l-2 border-border ml-4">
       <SkeletonText lines={2} />
     </div>
   </div>

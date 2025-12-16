@@ -321,7 +321,7 @@ export const searchWorldInfo = async (query: string): Promise<SearchResult> => {
       const groundingChunks: GroundingChunk[] = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
       const urls = groundingChunks
           .map((chunk) => chunk.web)
-          .filter((web): web is NonNullable<typeof web> => web !== undefined)
+          .filter((web): web is NonNullable<typeof web> => web != null)
           .map((web) => ({ uri: web.uri, title: web.title || 'Web Source' }));
 
       return { text: text || "No information found.", urls };
