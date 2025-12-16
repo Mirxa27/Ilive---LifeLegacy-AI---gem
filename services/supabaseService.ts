@@ -1,6 +1,9 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { UserProfileData, Capsule, JournalEntry, FamilyMember, LegacySettings, TrainingResponse } from '../types';
 
+// PostgreSQL error codes
+const PGRST_NO_ROWS = 'PGRST116';
+
 // Get Supabase configuration from environment variables
 const getSupabaseConfig = () => {
     const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -281,7 +284,10 @@ export const SupabaseTrainingService = {
                 .upsert({ 
                     user_id: userId, 
                     prompt_id: response.promptId,
-                    ...response 
+                    phase_id: response.phaseId,
+                    question: response.question,
+                    answer: response.answer,
+                    timestamp: response.timestamp
                 });
             
             if (error) throw error;
@@ -306,7 +312,7 @@ export const SupabaseLegacyService = {
                 .eq('user_id', userId)
                 .single();
             
-            if (error && error.code !== 'PGRST116') throw error; // PGRST116 is "no rows"
+            if (error && error.code !== PGRST_NO_ROWS) throw error; // PGRST_NO_ROWS is "no rows"
             return data as LegacySettings;
         } catch (error) {
             console.error('Error fetching legacy settings:', error);
