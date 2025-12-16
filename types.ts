@@ -1,5 +1,5 @@
 
-
+import React from 'react';
 
 export enum ViewState {
   LANDING = 'LANDING',
@@ -137,7 +137,7 @@ export interface FeedItem {
   subtitle: string;
   date: number;
   content?: string;
-  icon?: any;
+  icon?: React.ComponentType<{ className?: string }>;
 }
 
 export interface FamilyMember {
@@ -160,11 +160,30 @@ declare global {
     openSelectKey: () => Promise<void>;
   }
 
+  interface ToastifyOptions {
+    text: string;
+    duration?: number;
+    gravity?: 'top' | 'bottom';
+    position?: 'left' | 'center' | 'right';
+    stopOnFocus?: boolean;
+    style?: Record<string, string>;
+    className?: string;
+  }
+
+  interface ToastifyInstance {
+    showToast: () => void;
+  }
+
   interface Window {
     aistudio?: AIStudio;
     webkitAudioContext: typeof AudioContext;
-    UnicornStudio?: any;
-    Toastify: any;
-    VANTA: any;
+    UnicornStudio?: {
+      init: () => void;
+      destroy: () => void;
+    };
+    Toastify: (options: ToastifyOptions) => ToastifyInstance;
+    VANTA: {
+      WAVES: (config: Record<string, unknown>) => { destroy: () => void };
+    };
   }
 }

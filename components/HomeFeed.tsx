@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Quote, Sparkles, MapPin, Lock, MessageSquare, Clock, Calendar, Volume2, StopCircle, Play, MoreHorizontal, Smile, Plus } from 'lucide-react';
+import { Sparkles, MapPin, Lock, MessageSquare, Calendar, Play, MoreHorizontal, Smile, Plus } from 'lucide-react';
 import { motion } from 'framer-motion';
 import StorageService from '../services/storageService';
-import { generateDailyQuote, generateSpeech, playPCMData } from '../services/geminiService';
 import { FeedItem, UserProfileData, FamilyMember, ViewState } from '../types';
-import { Card, CardContent, Button, PageTransition } from './ui';
+import { Card, CardContent, PageTransition } from './ui';
+import { SkeletonHomeFeed } from './Skeleton';
+import toast from '../lib/toast';
 
 interface HomeFeedProps {
     userProfile: UserProfileData;
@@ -15,27 +16,40 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ userProfile, onNavigate }) => {
     const [feed, setFeed] = useState<FeedItem[]>([]);
     const [quote, setQuote] = useState('');
     const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
-    const [isPlaying, setIsPlaying] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     
     useEffect(() => {
-        setFeed(StorageService.Feed.getFeed());
-        setFamilyMembers(StorageService.Family.getAll());
-        
-        // Quote logic
-        const loadQuote = async () => {
-            const today = new Date().toDateString();
-            const storedQuote = localStorage.getItem('ilive_daily_quote');
-            const storedDate = localStorage.getItem('ilive_daily_quote_date');
-            if (storedQuote && storedDate === today) {
-                setQuote(storedQuote);
-            } else {
-                // Simulate fetch or real fetch
-                const q = "The legacy you leave is the life you lead.";
-                setQuote(q);
+        const loadData = async () => {
+            try {
+                setIsLoading(true);
+                setFeed(StorageService.Feed.getFeed());
+                setFamilyMembers(StorageService.Family.getAll());
+                
+                // Quote logic
+                const today = new Date().toDateString();
+                const storedQuote = localStorage.getItem('ilive_daily_quote');
+                const storedDate = localStorage.getItem('ilive_daily_quote_date');
+                if (storedQuote && storedDate === today) {
+                    setQuote(storedQuote);
+                } else {
+                    const q = "The legacy you leave is the life you lead.";
+                    setQuote(q);
+                    localStorage.setItem('ilive_daily_quote', q);
+                    localStorage.setItem('ilive_daily_quote_date', today);
+                }
+            } catch (error) {
+                toast.error('Failed to load feed data');
+                console.error('Feed load error:', error);
+            } finally {
+                setIsLoading(false);
             }
         };
-        loadQuote();
+        loadData();
     }, []);
+
+    if (isLoading) {
+        return <SkeletonHomeFeed />;
+    }
 
     return (
         <PageTransition>
@@ -88,7 +102,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ userProfile, onNavigate }) => {
                     {familyMembers.map(m => (
                         <div key={m.id} className="flex flex-col items-center gap-2">
                             <div className="w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-legacy-gold to-transparent">
-                                <img src={m.avatar} className="w-full h-full rounded-full border-2 border-background object-cover" />
+                                <img src={m.avatar} alt={m.name} className="w-full h-full rounded-full border-2 border-background object-cover" />
                             </div>
                             <span className="text-xs font-medium">{m.name.split(' ')[0]}</span>
                         </div>
@@ -105,7 +119,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ userProfile, onNavigate }) => {
                         <p className="text-sm">No activity yet.</p>
                      </div>
                 ) : (
-                    feed.map((item, i) => (
+                    feed.map((item) => (
                         <Card key={item.id} className="border-none shadow-sm bg-card/50 backdrop-blur-sm">
                             <CardContent className="p-5">
                                 <div className="flex justify-between items-start mb-3">
