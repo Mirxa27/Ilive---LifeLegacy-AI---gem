@@ -111,17 +111,28 @@ export const playPCMData = async (base64Data: string, sampleRate = 24000) => {
 };
 
 // --- CHAT (Gemini 3 Pro) ---
+
+interface ChatConfig {
+  systemInstruction: string;
+  thinkingConfig?: { thinkingBudget: number };
+}
+
+interface ChatHistoryEntry {
+  role: string;
+  parts: { text: string }[];
+}
+
 export const sendMessageToAvatar = async (
-  history: { role: string; parts: { text: string }[] }[],
+  history: ChatHistoryEntry[],
   newMessage: string,
   useThinking: boolean = false,
   systemInstruction?: string
-) => {
+): Promise<string | undefined> => {
   return withRetry(async () => {
       const ai = getAI();
       const model = "gemini-3-pro-preview";
       
-      const config: any = {
+      const config: ChatConfig = {
           systemInstruction: systemInstruction || "You are the digital avatar of the user, created to preserve their legacy.",
       };
 
@@ -279,7 +290,23 @@ export const generateSpeech = async (text: string, voiceName: string = 'Kore') =
 };
 
 // --- GROUNDING ---
-export const searchWorldInfo = async (query: string) => {
+
+interface GroundingUrl {
+  uri: string;
+  title: string;
+}
+
+interface GroundingChunk {
+  web?: { uri: string; title?: string };
+  maps?: { uri: string; title?: string };
+}
+
+interface SearchResult {
+  text: string;
+  urls: GroundingUrl[];
+}
+
+export const searchWorldInfo = async (query: string): Promise<SearchResult> => {
   return withRetry(async () => {
       const ai = getAI();
       const model = "gemini-2.5-flash";
@@ -291,22 +318,31 @@ export const searchWorldInfo = async (query: string) => {
       });
 
       const text = response.text;
-      const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const groundingChunks: GroundingChunk[] = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
       const urls = groundingChunks
-          .map((chunk: any) => chunk.web)
-          .filter((web: any) => web)
-          .map((web: any) => ({ uri: web.uri, title: web.title }));
+          .map((chunk) => chunk.web)
+          .filter((web): web is NonNullable<typeof web> => web !== undefined)
+          .map((web) => ({ uri: web.uri, title: web.title || 'Web Source' }));
 
       return { text: text || "No information found.", urls };
   });
 };
 
-export const findPlaces = async (query: string, userLocation?: { lat: number; lng: number }) => {
+interface MapsConfig {
+  tools: Array<{ googleMaps: Record<string, never> }>;
+  toolConfig?: {
+    retrievalConfig: {
+      latLng: { latitude: number; longitude: number };
+    };
+  };
+}
+
+export const findPlaces = async (query: string, userLocation?: { lat: number; lng: number }): Promise<SearchResult> => {
   return withRetry(async () => {
       const ai = getAI();
       const model = "gemini-2.5-flash";
 
-      const config: any = { tools: [{ googleMaps: {} }] };
+      const config: MapsConfig = { tools: [{ googleMaps: {} }] };
       if (userLocation) {
         config.toolConfig = {
           retrievalConfig: {
@@ -318,10 +354,10 @@ export const findPlaces = async (query: string, userLocation?: { lat: number; ln
       const response = await ai.models.generateContent({ model, contents: query, config });
 
       const text = response.text;
-      const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      const urls: {uri: string; title: string}[] = [];
+      const groundingChunks: GroundingChunk[] = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const urls: GroundingUrl[] = [];
 
-      groundingChunks.forEach((chunk: any) => {
+      groundingChunks.forEach((chunk) => {
           if (chunk.web?.uri) urls.push({ uri: chunk.web.uri, title: chunk.web.title || "Web Source" });
           if (chunk.maps?.uri) urls.push({ uri: chunk.maps.uri, title: chunk.maps.title || "Map Location" });
       });
@@ -361,8 +397,9 @@ export const generateLegacyImage = async (
             }
         }
         throw new Error("No image data received.");
-    } catch (e: any) {
-        throw new Error(`Image Generation Error: ${e.message}`);
+    } catch (e: unknown) {
+        const errorMessage = e instanceof Error ? e.message : 'Unknown error';
+        throw new Error(`Image Generation Error: ${errorMessage}`);
     }
 };
 
@@ -395,11 +432,18 @@ export const editLegacyImage = async (base64Image: string, prompt: string) => {
 };
 
 // --- VEO VIDEO GENERATION (STRICT POLLING) ---
+
+interface VeoConfig {
+    numberOfVideos: number;
+    resolution: '720p' | '1080p';
+    aspectRatio: '16:9' | '9:16';
+}
+
 export const generateVeoVideo = async (
     prompt: string, 
     aspectRatio: '16:9' | '9:16', 
     imageBytes?: string
-) => {
+): Promise<string> => {
     if (window.aistudio && typeof window.aistudio.hasSelectedApiKey === 'function') {
         const hasKey = await window.aistudio.hasSelectedApiKey();
         if (!hasKey) await window.aistudio.openSelectKey();
@@ -409,7 +453,7 @@ export const generateVeoVideo = async (
     const ai = new GoogleGenAI({ apiKey: getAPIKey() });
     const model = 'veo-3.1-fast-generate-preview';
 
-    const config: any = {
+    const config: VeoConfig = {
         numberOfVideos: 1,
         resolution: '720p',
         aspectRatio: aspectRatio
@@ -432,8 +476,9 @@ export const generateVeoVideo = async (
                 config
             });
         }
-    } catch(e: any) {
-        throw new Error(`Failed to start Veo: ${e.message}`);
+    } catch(e: unknown) {
+        const errorMessage = e instanceof Error ? e.message : 'Unknown error';
+        throw new Error(`Failed to start Veo: ${errorMessage}`);
     }
 
     // STRICT Polling Pattern

@@ -147,7 +147,7 @@ const AppShell = () => {
                             { view: ViewState.CHAT_BOT, comp: ChatBot, props: { userProfile } },
                             { view: ViewState.VEO_STUDIO, comp: VeoStudio, props: {} },
                             { view: ViewState.IMAGE_STUDIO, comp: ImageStudio, props: {} },
-                            { view: ViewState.VOICE_STUDIO, comp: VoiceStudio, props: { userProfile, onSave: (p: any) => { StorageService.Profile.saveProfile(p); setUserProfile(p); } } },
+                            { view: ViewState.VOICE_STUDIO, comp: VoiceStudio, props: { userProfile, onSave: (p: UserProfileData) => { StorageService.Profile.saveProfile(p); setUserProfile(p); } } },
                             { view: ViewState.THERAPY_BOT, comp: TherapyBot, props: { userProfile } },
                         ].map(item => (
                             currentView === item.view && (

@@ -1,8 +1,29 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, User, AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { UserProfileData, Capsule, JournalEntry, FamilyMember, LegacySettings, TrainingResponse } from '../types';
+import { 
+  UserProfileDataSchema, 
+  JournalEntrySchema, 
+  CapsuleSchema, 
+  FamilyMemberSchema, 
+  LegacySettingsSchema,
+  TrainingResponseSchema,
+  safeParseWithDefault 
+} from '../lib/schemas';
+import toast from '../lib/toast';
 
 // PostgreSQL error codes
 const PGRST_NO_ROWS = 'PGRST116';
+
+// Type definitions for Supabase responses
+interface SupabaseError {
+  message: string;
+  code?: string;
+}
+
+interface AuthResult {
+  user: User | null;
+  error: string | null;
+}
 
 // Get Supabase configuration from environment variables
 const getSupabaseConfig = () => {
@@ -340,7 +361,7 @@ export const SupabaseLegacyService = {
 
 // --- Authentication Service ---
 export const SupabaseAuthService = {
-    signUp: async (email: string, password: string, name: string): Promise<{ user: any | null; error: string | null }> => {
+    signUp: async (email: string, password: string, name: string): Promise<AuthResult> => {
         const client = getSupabaseClient();
         if (!client) return { user: null, error: 'Supabase not configured' };
         
@@ -354,14 +375,17 @@ export const SupabaseAuthService = {
             });
             
             if (error) throw error;
+            toast.success('Account created successfully');
             return { user: data.user, error: null };
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error ? error.message : 'Sign up failed';
             console.error('Sign up error:', error);
-            return { user: null, error: error.message };
+            toast.error(errorMessage);
+            return { user: null, error: errorMessage };
         }
     },
     
-    signIn: async (email: string, password: string): Promise<{ user: any | null; error: string | null }> => {
+    signIn: async (email: string, password: string): Promise<AuthResult> => {
         const client = getSupabaseClient();
         if (!client) return { user: null, error: 'Supabase not configured' };
         
@@ -372,10 +396,13 @@ export const SupabaseAuthService = {
             });
             
             if (error) throw error;
+            toast.success('Signed in successfully');
             return { user: data.user, error: null };
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error ? error.message : 'Sign in failed';
             console.error('Sign in error:', error);
-            return { user: null, error: error.message };
+            toast.error(errorMessage);
+            return { user: null, error: errorMessage };
         }
     },
     
@@ -385,12 +412,14 @@ export const SupabaseAuthService = {
         
         try {
             await client.auth.signOut();
+            toast.success('Signed out');
         } catch (error) {
             console.error('Sign out error:', error);
+            toast.error('Failed to sign out');
         }
     },
     
-    getCurrentUser: async () => {
+    getCurrentUser: async (): Promise<User | null> => {
         const client = getSupabaseClient();
         if (!client) return null;
         
@@ -403,11 +432,11 @@ export const SupabaseAuthService = {
         }
     },
     
-    onAuthStateChange: (callback: (user: any | null) => void) => {
+    onAuthStateChange: (callback: (user: User | null) => void) => {
         const client = getSupabaseClient();
         if (!client) return { data: { subscription: { unsubscribe: () => {} } } };
         
-        return client.auth.onAuthStateChange((event, session) => {
+        return client.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
             callback(session?.user || null);
         });
     }
