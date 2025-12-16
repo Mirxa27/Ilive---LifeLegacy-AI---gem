@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { ImageIcon, Wand2, RefreshCw, Loader2, Download, Maximize2, ScanEye, Settings2, Upload, Sparkles } from 'lucide-react';
+import { ImageIcon, Wand2, RefreshCw, Loader2, Download, Maximize2, ScanEye, Settings2, Upload, Sparkles, BookPlus } from 'lucide-react';
 import { generateLegacyImage, editLegacyImage, analyzeImage } from '../services/geminiService';
+import StorageService from '../services/storageService';
+import { JournalEntry } from '../types';
 
 declare var Toastify: any;
 
@@ -54,6 +56,24 @@ const ImageStudio: React.FC = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    const saveToJournal = () => {
+        if (!resultImage) return;
+        const entry: JournalEntry = {
+            id: Date.now().toString(),
+            title: mode === 'create' ? "AI Art Creation" : "Image Transformation",
+            content: prompt || "An artistic creation from the Visual Studio.",
+            date: new Date().toLocaleDateString(),
+            media: {
+                type: 'image',
+                source: resultImage,
+                mimeType: 'image/png'
+            }
+        };
+        
+        StorageService.Journal.add(entry);
+        if (typeof Toastify !== 'undefined') Toastify({ text: "Saved to Life Journal", style: { background: "#10b981" } }).showToast();
     };
 
     return (
@@ -196,6 +216,12 @@ const ImageStudio: React.FC = () => {
                                 <a href={resultImage} download={`ilive-legacy-${Date.now()}.png`} className="bg-white text-slate-900 px-6 py-3 rounded-full font-bold shadow-lg hover:bg-slate-50 flex items-center gap-2">
                                     <Download className="w-4 h-4" /> Download
                                 </a>
+                                <button 
+                                    onClick={saveToJournal}
+                                    className="bg-emerald-600 text-white px-6 py-3 rounded-full font-bold shadow-lg hover:bg-emerald-700 flex items-center gap-2"
+                                >
+                                    <BookPlus className="w-4 h-4" /> Save to Journal
+                                </button>
                                 <button className="bg-slate-900 text-white p-3 rounded-full shadow-lg hover:bg-slate-800" onClick={() => window.open(resultImage, '_blank')}>
                                     <Maximize2 className="w-4 h-4" />
                                 </button>

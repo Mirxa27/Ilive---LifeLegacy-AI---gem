@@ -1,10 +1,10 @@
+
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Volume2, File as FileAudio, Play, Loader as Loader2, Upload, CircleStop as StopCircle, Music, Wand as Wand2, Settings, Key, Plus, Trash, Check, Star, CircleAlert as AlertCircle, Activity, X } from 'lucide-react';
-import { generateSpeech, playPCMData } from '../services/geminiService';
+import { Mic, Volume2, FileAudio, Play, Loader2, Upload, StopCircle, Music, Wand2, Settings, Key, Plus, Trash, Check, Star, AlertCircle, Activity, X, BookPlus } from 'lucide-react';
+import { transcribeAudio, generateSpeech, playPCMData } from '../services/geminiService';
 import { ElevenLabsService } from '../services/elevenLabsService';
-import authService from '../services/authService';
-import databaseService from '../services/databaseService';
-import { ElevenLabsVoice, UserProfileData } from '../types';
+import StorageService from '../services/storageService';
+import { ElevenLabsVoice, UserProfileData, JournalEntry } from '../types';
 
 declare var Toastify: any;
 
@@ -51,23 +51,19 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
 
     // Initial Load
     useEffect(() => {
-        loadVoicePreferences();
+        const storedKey = StorageService.Integrations.getElevenLabsKey();
+        if (storedKey) {
+            setElevenKey(storedKey);
+            fetchElevenVoices(storedKey);
+        }
     }, []);
 
-    const loadVoicePreferences = async () => {
-        try {
-            const user = await authService.getCurrentUser();
-            if (!user) return;
-
-            const prefs = await databaseService.getVoicePreferences(user.id);
-            if (prefs?.elevenlabs_api_key) {
-                setElevenKey(prefs.elevenlabs_api_key);
-                fetchElevenVoices(prefs.elevenlabs_api_key);
-            }
-        } catch (error) {
-            console.error('Failed to load voice preferences:', error);
-        }
-    };
+    // Cleanup Audio on Unmount
+    useEffect(() => {
+        return () => {
+            stopAudio();
+        };
+    }, []);
 
     // Set voice from profile on mount
     useEffect(() => {
@@ -82,6 +78,22 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         }
     }, [userProfile]);
 
+    const stopAudio = () => {
+        if (audioSourceRef.current) {
+            try {
+                audioSourceRef.current.stop();
+                audioSourceRef.current.disconnect();
+            } catch (e) { /* ignore already stopped */ }
+            audioSourceRef.current = null;
+        }
+        if (htmlAudioRef.current) {
+            htmlAudioRef.current.pause();
+            htmlAudioRef.current.src = "";
+            htmlAudioRef.current = null;
+        }
+        setIsPlaying(false);
+    };
+
     const fetchElevenVoices = async (key: string) => {
         try {
             const voices = await ElevenLabsService.getVoices(key);
@@ -95,28 +107,11 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         }
     };
 
-    const handleSaveKey = async () => {
-        try {
-            const user = await authService.getCurrentUser();
-            if (!user) throw new Error('Not authenticated');
-
-            await databaseService.upsertVoicePreferences(user.id, {
-                elevenlabs_api_key: elevenKey,
-                voice_provider: voiceProvider,
-                preferred_voice_id: voiceProvider === 'elevenlabs' ? selectedElevenVoiceId : selectedVoice,
-            });
-
-            fetchElevenVoices(elevenKey);
-            setShowSettings(false);
-            if (typeof Toastify !== 'undefined') {
-                Toastify({ text: "API Key Saved", style: { background: "#10b981" } }).showToast();
-            }
-        } catch (error) {
-            console.error('Failed to save key:', error);
-            if (typeof Toastify !== 'undefined') {
-                Toastify({ text: "Failed to save API Key", style: { background: "#ef4444" } }).showToast();
-            }
-        }
+    const handleSaveKey = () => {
+        StorageService.Integrations.saveElevenLabsKey(elevenKey);
+        fetchElevenVoices(elevenKey);
+        setShowSettings(false);
+        if (typeof Toastify !== 'undefined') Toastify({ text: "API Key Saved", style: { background: "#10b981" } }).showToast();
     };
 
     const drawWaveform = (buffer: AudioBuffer) => {
@@ -175,25 +170,29 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
             setError(null);
             setIsProcessingAudio(true);
             try {
-                // Note: This would need the transcribeAudio function from geminiService
-                // For now, we'll show a placeholder
-                setTranscription("Transcription feature temporarily unavailable. Please use the main gemini service integration.");
+                // Read for Gemini (Base64)
                 const reader = new FileReader();
-                reader.onload = async () => {
+                reader.onloadend = async () => {
                     if (reader.result) {
                         setAudioFile({
                             data: reader.result as string,
                             type: file.type,
                             name: file.name
                         });
-
+                        
                         // Decode for Visualization
                         try {
                             const arrayBuffer = await file.arrayBuffer();
-                            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+                            // Create temp context for decoding
+                            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                             const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                            
                             // Small delay to ensure canvas is rendered
-                            setTimeout(() => drawWaveform(audioBuffer), 100);
+                            setTimeout(() => {
+                                drawWaveform(audioBuffer);
+                                // IMPORTANT: Close context after visualization to prevent leaks
+                                audioCtx.close();
+                            }, 100);
                         } catch (err) {
                             console.error("Error generating waveform", err);
                         }
@@ -220,16 +219,27 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
 
     const handleCloneFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
-            setCloneFiles(Array.from(e.target.files));
+            setCloneFiles(prev => [...prev, ...Array.from(e.target.files || [])]);
         }
+    };
+
+    const handleRemoveCloneFile = (index: number) => {
+        setCloneFiles(prev => prev.filter((_, i) => i !== index));
     };
 
     const handleCloneVoice = async () => {
         if (!cloneName || cloneFiles.length === 0) return;
         setLoading(true);
         try {
-            await ElevenLabsService.cloneVoice(elevenKey, cloneName, cloneDesc, cloneFiles);
+            const result = await ElevenLabsService.cloneVoice(elevenKey, cloneName, cloneDesc, cloneFiles);
             await fetchElevenVoices(elevenKey);
+            
+            // Auto-select the new voice
+            if (result && result.voice_id) {
+                setSelectedElevenVoiceId(result.voice_id);
+                setElevenVoiceName(cloneName);
+            }
+
             setShowCloneModal(false);
             setCloneName('');
             setCloneDesc('');
@@ -250,20 +260,28 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         setError(null);
         try {
             const base64 = audioFile.data.split(',')[1];
-            const text = await geminiService.transcribeAudio(base64);
+            const text = await transcribeAudio(base64, audioFile.type);
             setTranscription(text);
-            if (typeof Toastify !== 'undefined') {
-                Toastify({ text: "Transcription complete!", style: { background: "#10b981" } }).showToast();
-            }
+            if (typeof Toastify !== 'undefined') Toastify({ text: "Transcription complete!", style: { background: "#10b981" } }).showToast();
         } catch (error: any) {
             console.error(error);
             setError("Transcription failed. The audio might be too long or unclear. Please try again.");
-            if (typeof Toastify !== 'undefined') {
-                Toastify({ text: "Transcription failed.", style: { background: "#ef4444" } }).showToast();
-            }
+            if (typeof Toastify !== 'undefined') Toastify({ text: "Transcription failed.", style: { background: "#ef4444" } }).showToast();
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleSaveTranscription = () => {
+        if (!transcription) return;
+        const entry: JournalEntry = {
+            id: Date.now().toString(),
+            title: `Transcription: ${audioFile?.name || 'Audio Memory'}`,
+            content: transcription,
+            date: new Date().toLocaleDateString(),
+        };
+        StorageService.Journal.add(entry);
+        if (typeof Toastify !== 'undefined') Toastify({ text: "Saved to Life Journal", style: { background: "#10b981" } }).showToast();
     };
 
     const handleSpeak = async () => {
@@ -271,15 +289,7 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
         
         // Stop current playback
         if (isPlaying) {
-            if (audioSourceRef.current) {
-                audioSourceRef.current.stop();
-                audioSourceRef.current = null;
-            }
-            if (htmlAudioRef.current) {
-                htmlAudioRef.current.pause();
-                htmlAudioRef.current = null;
-            }
-            setIsPlaying(false);
+            stopAudio();
             return;
         }
 
@@ -292,7 +302,7 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                 setIsPlaying(true);
                 const source = await playPCMData(audioData);
                 audioSourceRef.current = source;
-                source.onended = () => setIsPlaying(false);
+                source.addEventListener('ended', () => setIsPlaying(false));
             } else {
                 if (!elevenKey) {
                     setShowSettings(true);
@@ -368,13 +378,13 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                     <div className="bg-slate-100 p-1.5 rounded-xl shadow-inner inline-flex relative w-full md:w-auto overflow-x-auto">
                         <button 
                             onClick={() => setActiveTab('transcribe')}
-                            className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all relative z-10 whitespace-nowrap ${activeTab === 'transcribe' ? 'bg-white shadow text-slate-900 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                            className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all relative z-10 whitespace-nowrap ${activeTab === 'transcribe' ? 'bg-white shadow text-slate-900 ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-800'}`}
                         >
                             Transcribe
                         </button>
                         <button 
                             onClick={() => setActiveTab('tts')}
-                            className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all relative z-10 whitespace-nowrap ${activeTab === 'tts' ? 'bg-white shadow text-slate-900 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                            className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all relative z-10 whitespace-nowrap ${activeTab === 'tts' ? 'bg-white shadow text-slate-900 ring-1 ring-slate-100' : 'text-slate-500 hover:text-slate-800'}`}
                         >
                             Generate Speech
                         </button>
@@ -484,7 +494,17 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                             
                             {/* Result Section */}
                             <div className="flex-1 flex flex-col">
-                                <label className="block text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">Transcription Result</label>
+                                <div className="flex justify-between items-center mb-4">
+                                    <label className="block text-sm font-bold uppercase tracking-wider text-slate-400">Transcription Result</label>
+                                    {transcription && (
+                                        <button 
+                                            onClick={handleSaveTranscription}
+                                            className="text-xs flex items-center gap-1 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg font-bold hover:bg-emerald-100 transition-colors"
+                                        >
+                                            <BookPlus className="w-3 h-3" /> Save to Journal
+                                        </button>
+                                    )}
+                                </div>
                                 <div className={`flex-1 rounded-3xl border border-slate-200 p-10 relative min-h-[400px] transition-all ${transcription ? 'bg-white shadow-inner' : 'bg-slate-50'}`}>
                                     {loading ? (
                                         <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
@@ -510,7 +530,7 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                          {/* Cloning Modal Overlay */}
                          {showCloneModal && (
                              <div className="absolute inset-0 bg-white/90 backdrop-blur-md z-20 flex items-center justify-center p-6 animate-fade-in rounded-3xl">
-                                 <div className="bg-white border border-slate-200 shadow-2xl rounded-2xl max-w-lg w-full p-8">
+                                 <div className="bg-white border border-slate-200 shadow-2xl rounded-2xl max-w-lg w-full p-8 max-h-[90vh] overflow-y-auto">
                                      <h3 className="text-2xl font-bold text-slate-900 mb-2">Clone a Voice</h3>
                                      <p className="text-slate-500 mb-6 text-sm">Upload clear audio samples of the voice you want to clone.</p>
                                      
@@ -541,14 +561,32 @@ const VoiceStudio: React.FC<VoiceStudioProps> = ({ userProfile, onSave }) => {
                                                 <input type="file" multiple onChange={handleCloneFiles} accept="audio/*" className="absolute inset-0 opacity-0 cursor-pointer" />
                                                 <Upload className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                                                 <p className="text-xs text-slate-500 font-bold">
-                                                    {cloneFiles.length > 0 ? `${cloneFiles.length} files selected` : "Upload mp3/wav files"}
+                                                    Click to add samples (MP3, WAV)
                                                 </p>
                                              </div>
+                                             
+                                             {/* Selected Files List */}
+                                             {cloneFiles.length > 0 && (
+                                                 <div className="mt-3 space-y-2 max-h-32 overflow-y-auto">
+                                                     {cloneFiles.map((file, idx) => (
+                                                         <div key={idx} className="flex items-center justify-between bg-slate-50 p-2 rounded-lg text-xs">
+                                                             <span className="truncate max-w-[200px] text-slate-600 font-medium">{file.name}</span>
+                                                             <button onClick={() => handleRemoveCloneFile(idx)} className="text-slate-400 hover:text-red-500">
+                                                                 <Trash className="w-4 h-4" />
+                                                             </button>
+                                                         </div>
+                                                     ))}
+                                                 </div>
+                                             )}
                                          </div>
                                          
                                          <div className="flex gap-2 pt-4">
                                              <button onClick={() => setShowCloneModal(false)} className="flex-1 py-3 text-slate-500 font-bold hover:bg-slate-50 rounded-xl border border-transparent">Cancel</button>
-                                             <button onClick={handleCloneVoice} disabled={loading} className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-purple-200">
+                                             <button 
+                                                onClick={handleCloneVoice} 
+                                                disabled={loading || !cloneName || cloneFiles.length === 0}
+                                                className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-purple-200 disabled:opacity-50 disabled:shadow-none"
+                                             >
                                                  {loading ? <Loader2 className="animate-spin w-5 h-5 mx-auto" /> : "Clone Voice"}
                                              </button>
                                          </div>

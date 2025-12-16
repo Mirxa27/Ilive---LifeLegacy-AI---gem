@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Map, List, Calendar as CalendarIcon, MapPin, Plus } from 'lucide-react';
+import { Map, List, Calendar as CalendarIcon, MapPin, Play, ImageIcon, Video, Film } from 'lucide-react';
 import JournalMaps from './JournalMaps';
 import StorageService from '../services/storageService';
 import { JournalEntry } from '../types';
@@ -60,22 +60,40 @@ const LifeJournal: React.FC = () => {
                                     {/* Timeline Line (Desktop) */}
                                     <div className="hidden md:block absolute left-[50%] top-0 bottom-0 w-px bg-slate-200 -translate-x-1/2"></div>
                                     
-                                    <div className={`md:flex items-center justify-between gap-8 ${i % 2 === 0 ? 'md:flex-row-reverse' : ''}`}>
+                                    <div className={`md:flex items-start justify-between gap-8 ${i % 2 === 0 ? 'md:flex-row-reverse' : ''}`}>
                                         {/* Date Node */}
-                                        <div className="absolute left-0 md:left-[50%] w-4 h-4 rounded-full bg-white border-4 border-brand-200 shadow-sm z-10 md:-translate-x-1/2 mt-1.5 md:mt-0"></div>
+                                        <div className="absolute left-0 md:left-[50%] w-4 h-4 rounded-full bg-white border-4 border-brand-200 shadow-sm z-10 md:-translate-x-1/2 mt-6 md:mt-6"></div>
                                         
                                         {/* Content Card */}
                                         <div className="w-full md:w-[45%] bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow group">
-                                            <div className="flex items-center justify-between mb-2">
+                                            <div className="flex items-center justify-between mb-3">
                                                 <span className="text-xs font-bold text-brand-600 bg-brand-50 px-2 py-1 rounded-md uppercase tracking-wide">
                                                     {entry.date}
                                                 </span>
-                                                {entry.groundingLinks && entry.groundingLinks.length > 0 && (
-                                                    <MapPin className="w-4 h-4 text-slate-400 group-hover:text-brand-500 transition-colors" />
-                                                )}
+                                                <div className="flex gap-2">
+                                                    {entry.media && entry.media.type === 'image' && <ImageIcon className="w-4 h-4 text-amber-500" />}
+                                                    {entry.media && entry.media.type === 'video' && <Video className="w-4 h-4 text-blue-500" />}
+                                                    {entry.groundingLinks && entry.groundingLinks.length > 0 && (
+                                                        <MapPin className="w-4 h-4 text-emerald-500" />
+                                                    )}
+                                                </div>
                                             </div>
+                                            
+                                            {/* Media Rendering */}
+                                            {entry.media && (
+                                                <div className="mb-4 rounded-xl overflow-hidden border border-slate-100 shadow-sm">
+                                                    {entry.media.type === 'image' ? (
+                                                        <img src={entry.media.source} alt={entry.title} className="w-full h-auto object-cover max-h-60" />
+                                                    ) : entry.media.type === 'video' ? (
+                                                        <div className="relative bg-black aspect-video flex items-center justify-center group/video">
+                                                            <video src={entry.media.source} className="w-full h-full object-cover" controls />
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            )}
+
                                             <h3 className="font-bold text-lg text-slate-800 mb-2 font-serif">{entry.title}</h3>
-                                            <p className="text-slate-600 text-sm leading-relaxed line-clamp-4">{entry.content}</p>
+                                            <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-wrap">{entry.content}</p>
                                         </div>
                                         
                                         {/* Spacer for alternating layout */}

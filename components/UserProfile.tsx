@@ -1,10 +1,9 @@
-
 import React, { useState, useEffect, useRef } from 'react';
-import { User, Camera, Save, CheckCircle2, Palette, Upload, Layout, Wand2, Sparkles, Sliders, Users, Shield, UserPlus, Trash2, Mail, Heart, ScanFace, Loader2 } from 'lucide-react';
+import { User, Camera, Save, CheckCircle2, Palette, Upload, Layout, Wand2, Sparkles, Sliders, Users, Shield, UserPlus, Trash2, Mail, Heart, ScanFace, FileDown, UploadCloud, Download, AlertTriangle, Lock } from 'lucide-react';
 import { UserProfileData, AvatarConfig, PersonalityProfile, FamilyMember, LegacySettings } from '../types';
-import authService from '../services/authService';
-import databaseService from '../services/databaseService';
+import StorageService, { BackupService } from '../services/storageService';
 import AvatarScanner from './AvatarScanner';
+import PinLock from './PinLock';
 
 interface UserProfileProps {
   profile: UserProfileData;
@@ -29,8 +28,6 @@ const AVATAR_COLORS = [
   '#d4af37', // Legacy Gold
 ];
 
-declare var Toastify: any;
-
 const getAutoAvatarConfig = (p: PersonalityProfile): AvatarConfig => {
     const text = (p.archetype + (p.traits?.join('') || '')).toLowerCase();
     if (text.includes('sage') || text.includes('wisdom')) return { style: 'minimalist', color: '#64748b' }; 
@@ -43,7 +40,7 @@ const getAutoAvatarConfig = (p: PersonalityProfile): AvatarConfig => {
 };
 
 const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
-  const [activeTab, setActiveTab] = useState<'identity' | 'family'>('identity');
+  const [activeTab, setActiveTab] = useState<'identity' | 'family' | 'data'>('identity');
   const [formData, setFormData] = useState<UserProfileData>(profile);
   const [isSaved, setIsSaved] = useState(false);
   const [mode, setMode] = useState<'upload' | 'create'>('upload');
@@ -60,35 +57,19 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
   const [newMember, setNewMember] = useState<Partial<FamilyMember>>({ name: '', relation: '' });
   const [legacySettings, setLegacySettings] = useState<LegacySettings>({ executorEmail: '', activationDate: '', isEnabled: false });
 
+  // Data & Security State
+  const [isImporting, setIsImporting] = useState(false);
+  const [showPinSetup, setShowPinSetup] = useState(false);
+
   useEffect(() => {
     if (profile.avatarConfig) {
       setMode('create');
       setAvatarConfig(profile.avatarConfig);
     }
-    // Load Family Data from Database
-    loadFamilyMembers();
+    // Load Family Data
+    setFamilyMembers(StorageService.Family.getAll());
+    setLegacySettings(StorageService.Legacy.getSettings());
   }, [profile.avatarConfig]);
-
-  const loadFamilyMembers = async () => {
-    try {
-      const user = await authService.getCurrentUser();
-      if (!user) return;
-
-      const members = await databaseService.getFamilyMembers(user.id);
-      setFamilyMembers(members as any[]);
-
-      const legacySettings = await databaseService.getLegacySettings(user.id);
-      if (legacySettings) {
-        setLegacySettings({
-          executorEmail: legacySettings.post_mortem_contact_email || '',
-          activationDate: legacySettings.created_at || '',
-          isEnabled: legacySettings.allow_ai_continuation || false
-        });
-      }
-    } catch (error) {
-      console.error('Failed to load family members:', error);
-    }
-  };
 
   useEffect(() => {
     setFormData(profile);
@@ -185,13 +166,13 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
     }));
     setShowScanner(false);
     setMode('upload');
-    if (typeof Toastify !== 'undefined') Toastify({ text: "3D Persona Created Successfully!", style: { background: "#10b981" } }).showToast();
+    if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "3D Persona Created Successfully!", style: { background: "#10b981" } }).showToast();
   };
 
   const handleIdentitySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim()) {
-        if (typeof Toastify !== 'undefined') Toastify({ text: "Name is required", style: { background: "#ef4444" } }).showToast();
+        if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Name is required", style: { background: "#ef4444" } }).showToast();
         return;
     }
     onSave(formData);
@@ -199,71 +180,77 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
     setTimeout(() => setIsSaved(false), 3000);
   };
 
+  const handlePinSuccess = (pin?: string) => {
+      if (pin) {
+          const updatedProfile = { ...formData, security: { enabled: true, pin } };
+          onSave(updatedProfile);
+          if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Vault Secured with PIN", style: { background: "#10b981" } }).showToast();
+      }
+      setShowPinSetup(false);
+  };
+
+  const handleRemovePin = () => {
+      if(confirm("Are you sure you want to remove the PIN lock?")) {
+          const updatedProfile = { ...formData, security: { enabled: false, pin: undefined } };
+          onSave(updatedProfile);
+          setFormData(updatedProfile);
+          if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "PIN Removed", style: { background: "#10b981" } }).showToast();
+      }
+  };
+
   // Family Handlers
-  const handleAddFamilyMember = async () => {
-    if (!newMember.name) return;
-
-    try {
-      const user = await authService.getCurrentUser();
-      if (!user) throw new Error('Not authenticated');
-
-      const member = {
-        name: newMember.name,
-        relationship: newMember.relation || 'Family',
-        avatar_url: `data:image/svg+xml;base64,${btoa(`<svg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#0ea5e9"/><text x="50" y="55" font-size="40" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="white">${(newMember.name || '').charAt(0).toUpperCase()}</text></svg>`)}`
+  const handleAddFamilyMember = () => {
+      if(!newMember.name) return;
+      const member: FamilyMember = {
+          id: Date.now().toString(),
+          name: newMember.name,
+          relation: newMember.relation || 'Family',
+          avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${newMember.name}&backgroundColor=e2e8f0`
       };
-
-      await databaseService.addFamilyMember(user.id, member);
-      await loadFamilyMembers();
+      StorageService.Family.add(member);
+      setFamilyMembers(StorageService.Family.getAll());
       setNewMember({ name: '', relation: '' });
-
-      if (typeof Toastify !== 'undefined') {
-        Toastify({ text: "Family member added", style: { background: "#10b981" } }).showToast();
-      }
-    } catch (error) {
-      console.error('Failed to add family member:', error);
-      if (typeof Toastify !== 'undefined') {
-        Toastify({ text: "Failed to add family member", style: { background: "#ef4444" } }).showToast();
-      }
-    }
+      if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Family member added", style: { background: "#10b981" } }).showToast();
   };
 
-  const handleRemoveFamilyMember = async (id: string) => {
-    if (confirm("Remove this person from your family tree?")) {
-      try {
-        await databaseService.deleteFamilyMember(id);
-        await loadFamilyMembers();
-        if (typeof Toastify !== 'undefined') {
-          Toastify({ text: "Family member removed", style: { background: "#10b981" } }).showToast();
-        }
-      } catch (error) {
-        console.error('Failed to remove family member:', error);
-        if (typeof Toastify !== 'undefined') {
-          Toastify({ text: "Failed to remove family member", style: { background: "#ef4444" } }).showToast();
-        }
+  const handleRemoveFamilyMember = (id: string) => {
+      if(confirm("Remove this person from your family tree?")) {
+          StorageService.Family.remove(id);
+          setFamilyMembers(StorageService.Family.getAll());
       }
-    }
   };
 
-  const handleSaveLegacy = async () => {
-    try {
-      const user = await authService.getCurrentUser();
-      if (!user) throw new Error('Not authenticated');
+  const handleSaveLegacy = () => {
+      StorageService.Legacy.saveSettings(legacySettings);
+      if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Legacy settings updated", style: { background: "#10b981" } }).showToast();
+  };
 
-      await databaseService.upsertLegacySettings(user.id, {
-        post_mortem_contact_email: legacySettings.executorEmail,
-        allow_ai_continuation: legacySettings.isEnabled,
-      });
+  // Data Handlers
+  const handleExport = () => {
+      BackupService.exportData();
+      if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Backup generated!", style: { background: "#10b981" } }).showToast();
+  };
 
-      if (typeof Toastify !== 'undefined') {
-        Toastify({ text: "Legacy settings updated", style: { background: "#10b981" } }).showToast();
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) {
+          if (confirm("Importing data will overwrite your current profile and journal. Are you sure?")) {
+              setIsImporting(true);
+              const success = await BackupService.importData(file);
+              setIsImporting(false);
+              if (success) {
+                  if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Data imported successfully! Reloading...", style: { background: "#10b981" } }).showToast();
+                  setTimeout(() => window.location.reload(), 1500);
+              } else {
+                  if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Invalid backup file", style: { background: "#ef4444" } }).showToast();
+              }
+          }
       }
-    } catch (error) {
-      console.error('Failed to save legacy settings:', error);
-      if (typeof Toastify !== 'undefined') {
-        Toastify({ text: "Failed to save legacy settings", style: { background: "#ef4444" } }).showToast();
-      }
-    }
+  };
+
+  const handleGeneratePacket = () => {
+      BackupService.generateLegacyPacket();
+      if (typeof window.Toastify !== 'undefined') window.Toastify({ text: "Legacy Packet Downloaded", style: { background: "#10b981" } }).showToast();
   };
 
   const inputClass = "w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-xl px-4 py-3 focus:bg-white focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 outline-none transition-all duration-200 placeholder:text-slate-400";
@@ -271,11 +258,18 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
 
   return (
     <div className="max-w-6xl mx-auto pb-12 relative">
-        {/* Avatar Scanner Modal */}
+        {/* Modals */}
         {showScanner && (
             <AvatarScanner 
                 onComplete={handleScanComplete}
                 onCancel={() => setShowScanner(false)}
+            />
+        )}
+        {showPinSetup && (
+            <PinLock 
+                mode="setup"
+                onSuccess={handlePinSuccess}
+                onCancel={() => setShowPinSetup(false)}
             />
         )}
 
@@ -288,29 +282,34 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                 <p className="text-slate-500 mt-2 text-lg">Define how you want to be remembered.</p>
             </div>
             
-            <div className="flex bg-slate-100 p-1 rounded-xl self-start md:self-auto shadow-inner">
+            <div className="flex bg-slate-100 p-1 rounded-xl self-start md:self-auto shadow-inner overflow-x-auto">
                 <button 
                     onClick={() => setActiveTab('identity')}
-                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'identity' ? 'bg-white shadow text-brand-600 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${activeTab === 'identity' ? 'bg-white shadow text-brand-600 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
                 >
                     <User className="w-4 h-4" /> Personal
                 </button>
                 <button 
                     onClick={() => setActiveTab('family')}
-                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'family' ? 'bg-white shadow text-brand-600 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${activeTab === 'family' ? 'bg-white shadow text-brand-600 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
                 >
-                    <Users className="w-4 h-4" /> Family & Legacy
+                    <Users className="w-4 h-4" /> Family
+                </button>
+                <button 
+                    onClick={() => setActiveTab('data')}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap ${activeTab === 'data' ? 'bg-white shadow text-brand-600 ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                >
+                    <Shield className="w-4 h-4" /> Data Vault
                 </button>
             </div>
         </header>
 
         {activeTab === 'identity' ? (
             <form onSubmit={handleIdentitySubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-12 animate-fade-in">
-                {/* Left Column: Avatar */}
+                {/* ... Identity Tab Content ... */}
+                {/* Re-using existing layout logic but compacting for this block */}
                 <div className="lg:col-span-1 space-y-8">
                     <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100 text-center relative overflow-hidden">
-                        
-                        {/* Avatar Display */}
                         <div className="relative w-56 h-56 mx-auto mb-8 group">
                             <div className="w-full h-full rounded-full overflow-hidden border-8 border-slate-50 shadow-inner bg-slate-100 transition-transform duration-500 group-hover:scale-105 relative">
                                 {formData.avatar ? (
@@ -321,7 +320,6 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                     </div>
                                 )}
                             </div>
-                            
                             {mode === 'upload' && (
                                 <div className="absolute bottom-2 right-2 bg-white p-3 rounded-full shadow-lg border border-slate-200 text-brand-600 cursor-pointer hover:bg-brand-50 hover:text-brand-700 transition-all hover:scale-110">
                                     <Camera className="w-6 h-6" />
@@ -329,46 +327,18 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                 </div>
                             )}
                         </div>
-
-                        {/* Controls */}
                         <div className="flex bg-slate-100 p-1.5 rounded-xl mb-6 shadow-inner">
-                            <button
-                                type="button"
-                                onClick={() => setMode('upload')}
-                                className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all ${mode === 'upload' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}
-                            >
-                                <Upload className="w-3 h-3" /> Upload
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowScanner(true)}
-                                className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all text-slate-500 hover:text-slate-800 hover:bg-white/50`}
-                            >
-                                <ScanFace className="w-3 h-3" /> 3D Scan
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setMode('create')}
-                                className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all ${mode === 'create' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}
-                            >
-                                <Palette className="w-3 h-3" /> Style
-                            </button>
+                            <button type="button" onClick={() => setMode('upload')} className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all ${mode === 'upload' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}><Upload className="w-3 h-3" /> Upload</button>
+                            <button type="button" onClick={() => setShowScanner(true)} className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all text-slate-500 hover:text-slate-800 hover:bg-white/50`}><ScanFace className="w-3 h-3" /> 3D Scan</button>
+                            <button type="button" onClick={() => setMode('create')} className={`flex-1 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all ${mode === 'create' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}><Palette className="w-3 h-3" /> Style</button>
                         </div>
-
                         {mode === 'create' && (
                             <div className="space-y-6 animate-fade-in text-left bg-slate-50 p-6 rounded-2xl border border-slate-100">
                                 <div>
                                     <label className="text-xs font-bold text-slate-400 uppercase mb-2 flex items-center gap-1"><Layout className="w-3 h-3" /> Style</label>
                                     <div className="grid grid-cols-2 gap-2">
                                         {AVATAR_STYLES.map(s => (
-                                            <button
-                                                key={s.id}
-                                                type="button"
-                                                onClick={() => setAvatarConfig(prev => ({ ...prev, style: s.id }))}
-                                                className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all ${avatarConfig.style === s.id ? 'bg-brand-600 border-brand-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}
-                                            >
-                                                {s.label}
-                                            </button>
+                                            <button key={s.id} type="button" onClick={() => setAvatarConfig(prev => ({ ...prev, style: s.id }))} className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all ${avatarConfig.style === s.id ? 'bg-brand-600 border-brand-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>{s.label}</button>
                                         ))}
                                     </div>
                                 </div>
@@ -376,13 +346,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                     <label className="text-xs font-bold text-slate-400 uppercase mb-2 flex items-center gap-1"><Sliders className="w-3 h-3" /> Theme Color</label>
                                     <div className="flex flex-wrap gap-3">
                                         {AVATAR_COLORS.map(c => (
-                                            <button
-                                                key={c}
-                                                type="button"
-                                                onClick={() => setAvatarConfig(prev => ({ ...prev, color: c }))}
-                                                className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 shadow-sm ${avatarConfig.color === c ? 'border-slate-900 scale-110 ring-2 ring-slate-100' : 'border-transparent'}`}
-                                                style={{ backgroundColor: c }}
-                                            />
+                                            <button key={c} type="button" onClick={() => setAvatarConfig(prev => ({ ...prev, color: c }))} className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 shadow-sm ${avatarConfig.color === c ? 'border-slate-900 scale-110 ring-2 ring-slate-100' : 'border-transparent'}`} style={{ backgroundColor: c }} />
                                         ))}
                                     </div>
                                 </div>
@@ -390,88 +354,26 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                         )}
                     </div>
                 </div>
-
-                {/* Right Column: Details */}
                 <div className="lg:col-span-2 space-y-8">
                     <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100">
                         <h3 className="text-xl font-bold text-slate-900 mb-6 font-serif border-b border-slate-100 pb-4">Personal Details</h3>
                         <div className="space-y-6">
                             <div>
                                 <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wider">Full Name</label>
-                                <input
-                                    type="text"
-                                    value={formData.name}
-                                    onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                    className={inputClass}
-                                    placeholder="Enter your full name"
-                                    required
-                                />
+                                <input type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className={inputClass} placeholder="Enter your full name" required />
                             </div>
                             <div>
                                 <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wider">Biography</label>
-                                <textarea
-                                    value={formData.bio}
-                                    onChange={e => setFormData({ ...formData, bio: e.target.value })}
-                                    className={`${inputClass} h-40 resize-none font-serif text-lg leading-relaxed`}
-                                    placeholder="Tell your story..."
-                                />
-                                <p className="text-right text-xs text-slate-400 mt-2">This bio helps the AI understand your context.</p>
+                                <textarea value={formData.bio} onChange={e => setFormData({ ...formData, bio: e.target.value })} className={`${inputClass} h-40 resize-none font-serif text-lg leading-relaxed`} placeholder="Tell your story..." />
                             </div>
                         </div>
                     </div>
-
-                    <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100">
-                        <h3 className="text-xl font-bold text-slate-900 mb-6 font-serif border-b border-slate-100 pb-4 flex items-center justify-between">
-                            <span>Personality Insights</span>
-                            {formData.personality && <span className="bg-amber-50 text-amber-700 border border-amber-100 text-xs px-3 py-1 rounded-full font-sans font-bold uppercase tracking-wider flex items-center gap-1"><Sparkles className="w-3 h-3"/> AI Generated</span>}
-                        </h3>
-                        
-                        {formData.personality ? (
-                            <div className="space-y-6">
-                                <div className="flex items-center gap-5 bg-gradient-to-r from-slate-50 to-white p-5 rounded-2xl border border-slate-100">
-                                    <div className="w-14 h-14 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-600 shadow-sm transform rotate-3">
-                                        <Sparkles className="w-7 h-7" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Archetype</p>
-                                        <p className="text-2xl font-bold text-slate-900 font-serif">{formData.personality.archetype}</p>
-                                    </div>
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold text-slate-400 uppercase mb-3 tracking-widest">Key Traits</p>
-                                    <div className="flex flex-wrap gap-2">
-                                        {formData.personality.traits.map((trait, i) => (
-                                            <span key={i} className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 font-bold text-sm shadow-sm">
-                                                {trait}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold text-slate-400 uppercase mb-2 tracking-widest">Description</p>
-                                    <p className="text-slate-600 italic leading-relaxed bg-slate-50 p-5 rounded-2xl border border-slate-100">{formData.personality.description}</p>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                <Wand2 className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                                <p>Complete the onboarding interview to generate your personality profile.</p>
-                            </div>
-                        )}
-                    </div>
-
-                    <button
-                        type="submit"
-                        className={btnClassPrimary}
-                    >
-                        {isSaved ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <Save className="w-5 h-5" />}
-                        {isSaved ? 'Changes Saved' : 'Save Changes'}
-                    </button>
+                    <button type="submit" className={btnClassPrimary}>{isSaved ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <Save className="w-5 h-5" />}{isSaved ? 'Changes Saved' : 'Save Changes'}</button>
                 </div>
             </form>
-        ) : (
+        ) : activeTab === 'family' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 animate-fade-in">
-                {/* Family Tree Section */}
+                {/* Family Tab Content */}
                 <div className="space-y-6">
                     <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100">
                          <div className="flex justify-between items-center mb-6">
@@ -480,7 +382,6 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                 Family Circle
                              </h3>
                          </div>
-                         
                          <div className="space-y-4 mb-8">
                              {familyMembers.length === 0 ? (
                                  <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
@@ -506,48 +407,26 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                  </div>
                              )}
                          </div>
-
                          <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100">
                              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
                                  <UserPlus className="w-4 h-4" /> Add Family Member
                              </h4>
                              <div className="flex flex-col gap-3">
                                  <div className="flex gap-3">
-                                     <input 
-                                        type="text" 
-                                        placeholder="Name" 
-                                        value={newMember.name}
-                                        onChange={(e) => setNewMember({...newMember, name: e.target.value})}
-                                        className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all"
-                                     />
-                                     <input 
-                                        type="text" 
-                                        placeholder="Relation" 
-                                        value={newMember.relation}
-                                        onChange={(e) => setNewMember({...newMember, relation: e.target.value})}
-                                        className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all"
-                                     />
+                                     <input type="text" placeholder="Name" value={newMember.name} onChange={(e) => setNewMember({...newMember, name: e.target.value})} className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all" />
+                                     <input type="text" placeholder="Relation" value={newMember.relation} onChange={(e) => setNewMember({...newMember, relation: e.target.value})} className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all" />
                                  </div>
-                                 <button 
-                                    onClick={handleAddFamilyMember}
-                                    disabled={!newMember.name}
-                                    className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-md shadow-brand-200 disabled:opacity-50 disabled:shadow-none active:scale-95"
-                                 >
-                                     Add to Tree
-                                 </button>
+                                 <button onClick={handleAddFamilyMember} disabled={!newMember.name} className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-md shadow-brand-200 disabled:opacity-50 disabled:shadow-none active:scale-95">Add to Tree</button>
                              </div>
                          </div>
                     </div>
                 </div>
-
-                {/* Legacy Plan Section */}
                 <div className="space-y-6">
                     <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100">
                         <h3 className="text-xl font-bold text-slate-900 font-serif flex items-center gap-2 mb-6">
                             <Shield className="w-5 h-5 text-amber-500" />
                             Legacy Plan
                         </h3>
-                        
                         <div className="space-y-6">
                             <div className="flex items-start gap-4 p-5 bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-100/50 shadow-sm">
                                 <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center flex-shrink-0 text-amber-600">
@@ -557,12 +436,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                     <div className="flex justify-between items-center mb-1">
                                         <h4 className="font-bold text-slate-900 text-sm">Post-Mortem Activation</h4>
                                         <div className="relative inline-block w-12 h-7 rounded-full cursor-pointer transition-colors bg-slate-200 has-[:checked]:bg-amber-500">
-                                            <input 
-                                                type="checkbox" 
-                                                checked={legacySettings.isEnabled}
-                                                onChange={(e) => setLegacySettings({...legacySettings, isEnabled: e.target.checked})}
-                                                className="sr-only peer"
-                                            />
+                                            <input type="checkbox" checked={legacySettings.isEnabled} onChange={(e) => setLegacySettings({...legacySettings, isEnabled: e.target.checked})} className="sr-only peer" />
                                             <div className="absolute left-1 top-1 w-5 h-5 bg-white rounded-full shadow transition-all peer-checked:translate-x-5"></div>
                                         </div>
                                     </div>
@@ -571,49 +445,158 @@ const UserProfile: React.FC<UserProfileProps> = ({ profile, onSave }) => {
                                     </p>
                                 </div>
                             </div>
-
                             <div>
                                 <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wider flex items-center gap-2">
                                     <Mail className="w-4 h-4" /> Designated Executor Email
                                 </label>
-                                <input
-                                    type="email"
-                                    value={legacySettings.executorEmail}
-                                    onChange={(e) => setLegacySettings({ ...legacySettings, executorEmail: e.target.value })}
-                                    className={inputClass}
-                                    placeholder="executor@example.com"
-                                />
-                                <p className="text-xs text-slate-400 mt-2 px-1">This person will receive the master key to your digital vault.</p>
+                                <input type="email" value={legacySettings.executorEmail} onChange={(e) => setLegacySettings({ ...legacySettings, executorEmail: e.target.value })} className={inputClass} placeholder="executor@example.com" />
                             </div>
-
                             <div>
                                 <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wider">Activation Delay</label>
                                 <div className="relative">
-                                    <select
-                                        value={legacySettings.activationDate}
-                                        onChange={(e) => setLegacySettings({ ...legacySettings, activationDate: e.target.value })}
-                                        className={`${inputClass} appearance-none cursor-pointer`}
-                                    >
+                                    <select value={legacySettings.activationDate} onChange={(e) => setLegacySettings({ ...legacySettings, activationDate: e.target.value })} className={`${inputClass} appearance-none cursor-pointer`}>
                                         <option value="">Select a delay period...</option>
                                         <option value="immediate">Immediate Access</option>
                                         <option value="7days">7 Days after confirmation</option>
                                         <option value="30days">30 Days after confirmation</option>
                                         <option value="1year">1 Year after confirmation</option>
                                     </select>
-                                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">
-                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                                    </div>
+                                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg></div>
+                                </div>
+                            </div>
+                        </div>
+                        <button onClick={handleSaveLegacy} className={btnClassPrimary}>Update Legacy Settings</button>
+                    </div>
+                </div>
+            </div>
+        ) : (
+            <div className="animate-fade-in max-w-4xl mx-auto">
+                <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100">
+                     <div className="flex items-center gap-4 mb-8 pb-6 border-b border-slate-100">
+                        <div className="w-12 h-12 rounded-2xl bg-slate-900 text-legacy-gold flex items-center justify-center shadow-lg">
+                            <Shield className="w-6 h-6" />
+                        </div>
+                        <div>
+                            <h3 className="text-xl font-bold text-slate-900 font-serif">Data Vault</h3>
+                            <p className="text-slate-500 text-sm">Manage your encrypted data, backups, and exports.</p>
+                        </div>
+                     </div>
+
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Security Section */}
+                        <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 hover:border-slate-200 transition-colors">
+                            <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
+                                <Lock className="w-4 h-4 text-brand-600" />
+                                App Security
+                            </h4>
+                            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+                                {profile.security?.enabled 
+                                    ? "Your vault is currently secured with a PIN." 
+                                    : "Add a PIN to prevent unauthorized access to your journal on this device."}
+                            </p>
+                            
+                            {profile.security?.enabled ? (
+                                <div className="space-y-3">
+                                    <button 
+                                        onClick={() => setShowPinSetup(true)}
+                                        className="w-full flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-700 font-bold py-3 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+                                    >
+                                        Change PIN
+                                    </button>
+                                    <button 
+                                        onClick={handleRemovePin}
+                                        className="w-full flex items-center justify-center gap-2 text-red-500 font-bold py-3 hover:bg-red-50 rounded-xl transition-all"
+                                    >
+                                        Remove Lock
+                                    </button>
+                                </div>
+                            ) : (
+                                <button 
+                                    onClick={() => setShowPinSetup(true)}
+                                    className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-slate-800 transition-all shadow-md"
+                                >
+                                    Set Vault PIN
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Backup & Import */}
+                        <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 hover:border-slate-200 transition-colors">
+                            <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
+                                <UploadCloud className="w-4 h-4 text-brand-600" />
+                                Backup & Restore
+                            </h4>
+                            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+                                Download a full JSON backup of your profile, journals, and capsules to keep safe offline.
+                            </p>
+                            
+                            <div className="space-y-3">
+                                <button 
+                                    onClick={handleExport}
+                                    className="w-full flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-700 font-bold py-3 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+                                >
+                                    <Download className="w-4 h-4" /> Download Full Backup
+                                </button>
+                                
+                                <div className="relative">
+                                    <button 
+                                        className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-slate-800 transition-all shadow-md"
+                                        disabled={isImporting}
+                                    >
+                                        <Upload className="w-4 h-4" /> 
+                                        {isImporting ? 'Restoring...' : 'Restore from Backup'}
+                                    </button>
+                                    <input 
+                                        type="file" 
+                                        onChange={handleImport} 
+                                        accept=".json" 
+                                        className="absolute inset-0 opacity-0 cursor-pointer"
+                                        disabled={isImporting}
+                                    />
                                 </div>
                             </div>
                         </div>
 
-                        <button
-                            onClick={handleSaveLegacy}
-                            className={btnClassPrimary}
-                        >
-                            Update Legacy Settings
-                        </button>
-                    </div>
+                        {/* Legacy Packet */}
+                        <div className="md:col-span-2 p-6 bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-100 hover:border-amber-200 transition-colors">
+                            <h4 className="font-bold text-amber-900 mb-2 flex items-center gap-2">
+                                <FileDown className="w-4 h-4 text-amber-600" />
+                                Legacy Packet
+                            </h4>
+                            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+                                Generate a readable HTML packet containing your life story, journals, and messages for your executor.
+                            </p>
+                            
+                            <button 
+                                onClick={handleGeneratePacket}
+                                className="w-full flex items-center justify-center gap-2 bg-amber-600 text-white font-bold py-3 rounded-xl hover:bg-amber-700 transition-all shadow-md shadow-amber-200"
+                            >
+                                <Sparkles className="w-4 h-4" /> Generate Packet
+                            </button>
+                        </div>
+                     </div>
+
+                     {/* Danger Zone */}
+                     <div className="mt-8 pt-6 border-t border-slate-100">
+                         <div className="flex items-start gap-4 p-4 bg-red-50 rounded-xl border border-red-100">
+                            <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+                            <div>
+                                <h4 className="font-bold text-red-900 text-sm">Clear Local Data</h4>
+                                <p className="text-xs text-red-700 mt-1 mb-3">This will permanently delete all data stored in this browser. This action cannot be undone.</p>
+                                <button 
+                                    onClick={() => {
+                                        if (confirm("WARNING: This will wipe all your data from this device. Are you absolutely sure?")) {
+                                            localStorage.clear();
+                                            window.location.reload();
+                                        }
+                                    }}
+                                    className="text-xs bg-white text-red-600 border border-red-200 px-3 py-1.5 rounded-lg font-bold hover:bg-red-50 transition-colors"
+                                >
+                                    Wipe All Data
+                                </button>
+                            </div>
+                         </div>
+                     </div>
                 </div>
             </div>
         )}

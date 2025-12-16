@@ -1,15 +1,15 @@
+
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Mic, Video, Hourglass, Shield, Sparkles as SparkleIcon, Play, Feather, AlertCircle, Loader } from 'lucide-react';
+import { ArrowRight, Mic, Video, Hourglass, Shield, Fingerprint, Globe } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import Logo from './Logo';
-import authService from '../services/authService';
-import databaseService from '../services/databaseService';
-import { validateData, LoginSchema, SignupSchema, ValidationError } from '../services/validationService';
+import StorageService from '../services/storageService';
+import { Button, Input } from './ui';
 
 interface LandingPageProps {
     onLoginSuccess: () => void;
 }
 
-// Declare Vanta on window
 declare global {
     interface Window {
         VANTA: any;
@@ -21,17 +21,12 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
     const [isSignUp, setIsSignUp] = useState(true);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-
+    
     // Vanta Ref
     const vantaRef = useRef<HTMLDivElement>(null);
     const [vantaEffect, setVantaEffect] = useState<any>(null);
 
     useEffect(() => {
-        // Function to initialize Vanta
         const initVanta = () => {
              if (!vantaEffect && vantaRef.current && window.VANTA) {
                 try {
@@ -44,12 +39,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
                         minWidth: 200.00,
                         scale: 1.00,
                         scaleMobile: 1.00,
-                        // Updated to requested blue color
-                        color: 0x0055ff, 
-                        shininess: 35.00,
-                        waveHeight: 15.00,
-                        waveSpeed: 0.75,
-                        zoom: 0.65
+                        color: 0x0f172a, // Darker blue/black
+                        shininess: 25.00,
+                        waveHeight: 20.00,
+                        waveSpeed: 0.6,
+                        zoom: 0.75
                     });
                     setVantaEffect(effect);
                 } catch (e) {
@@ -58,7 +52,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
             }
         };
 
-        // Check if VANTA is available immediately, otherwise poll for it (handling async script load)
         if (window.VANTA) {
             initVanta();
         } else {
@@ -76,271 +69,180 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginSuccess }) => {
         };
     }, [vantaEffect]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        setError(null);
-        setIsLoading(true);
+        if (!email) return;
+        const userName = name || 'Legacy User';
+        StorageService.Auth.login(userName, email);
+        onLoginSuccess();
+    };
 
-        try {
-            if (isSignUp) {
-                // Validate signup data
-                const validationData = validateData(SignupSchema, {
-                    email,
-                    password,
-                    confirmPassword,
-                });
+    // Animation Variants
+    const containerVariants = {
+        hidden: { opacity: 0 },
+        visible: { 
+            opacity: 1, 
+            transition: { 
+                staggerChildren: 0.15,
+                delayChildren: 0.3
+            } 
+        }
+    };
 
-                // Create account
-                const session = await authService.signup(email, password);
-
-                // Initialize user profile
-                await databaseService.initializeUserProfile(
-                    session.user.id,
-                    email
-                );
-
-                // Update profile with name if provided
-                if (name) {
-                    await databaseService.upsertProfile(session.user.id, {
-                        name,
-                        email,
-                        bio: 'Preserving my story for the future.',
-                    });
-                }
-
-                onLoginSuccess();
-            } else {
-                // Validate login data
-                const validationData = validateData(LoginSchema, {
-                    email,
-                    password,
-                });
-
-                await authService.login(email, password);
-                onLoginSuccess();
-            }
-        } catch (err) {
-            if (err instanceof ValidationError) {
-                const firstError = Object.values(err.errors)[0];
-                setError(firstError || 'Validation failed');
-            } else if (err instanceof Error) {
-                setError(err.message);
-            } else {
-                setError(isSignUp ? 'Failed to create account' : 'Failed to sign in');
-            }
-        } finally {
-            setIsLoading(false);
+    const itemVariants = {
+        hidden: { opacity: 0, y: 30 },
+        visible: { 
+            opacity: 1, 
+            y: 0, 
+            transition: { type: "spring", stiffness: 50, damping: 20 } 
         }
     };
 
     return (
-        <div className="min-h-screen bg-legacy-dark flex flex-col font-sans relative text-white overflow-hidden selection:bg-legacy-gold/30 selection:text-white">
+        <div className="min-h-screen bg-slate-950 flex flex-col font-sans relative text-white overflow-hidden">
             
-            {/* Vanta Background Container */}
-            <div ref={vantaRef} id="vanta-bg" className="absolute inset-0 z-0 opacity-60 pointer-events-none"></div>
-            
-            {/* Gradient Overlay for Readability */}
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-legacy-dark/40 to-legacy-dark z-0 pointer-events-none"></div>
+            {/* Vanta Background */}
+            <div ref={vantaRef} id="vanta-bg" className="absolute inset-0 z-0 opacity-50 pointer-events-none"></div>
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent z-0 pointer-events-none"></div>
 
-            {/* Header */}
-            <header className="px-6 py-8 flex justify-between items-center max-w-7xl mx-auto w-full relative z-20 animate-slide-up">
-                <div className="flex items-center gap-3">
-                    <Logo size="sm" animated={false} className="text-white" />
-                    <span className="font-bold text-2xl text-white font-serif tracking-wide drop-shadow-md">Ilive</span>
-                </div>
-                <button 
-                    onClick={() => { setShowAuth(true); setIsSignUp(false); }}
-                    className="text-legacy-gold font-medium hover:text-white transition-all bg-white/5 px-6 py-2.5 rounded-full hover:bg-white/10 backdrop-blur-md border border-white/10 hover:border-legacy-gold/50 shadow-lg"
-                >
-                    Sign In
-                </button>
-            </header>
-
-            {/* Hero Section */}
-            <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12 md:py-20 relative z-10">
+            {/* Main Content */}
+            <main className="flex-1 flex flex-col items-center justify-center p-6 relative z-10 text-center">
                 
-                <div className="relative max-w-5xl mx-auto z-10">
-                    <div className="mb-10 transform hover:scale-105 transition-transform duration-700 cursor-pointer inline-block drop-shadow-[0_0_30px_rgba(212,175,55,0.3)]">
+                <motion.div 
+                    variants={containerVariants}
+                    initial="hidden"
+                    animate="visible"
+                    className="flex flex-col items-center max-w-2xl mx-auto"
+                >
+                    <motion.div variants={itemVariants} className="mb-10 scale-125">
                         <Logo size="xl" animated={true} />
-                    </div>
+                    </motion.div>
 
-                    <h1 className="text-5xl md:text-8xl font-bold text-white tracking-tight mb-8 font-serif leading-tight drop-shadow-xl">
-                        Your Story, <br/>
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-legacy-gold via-amber-200 to-legacy-gold animate-shimmer bg-[length:200%_auto]">Immortalized.</span>
-                    </h1>
-                    
-                    <p className="text-xl md:text-2xl text-slate-200 mb-12 max-w-3xl mx-auto leading-relaxed font-light font-serif italic opacity-90 drop-shadow-md">
-                        "The only true immortality is the legacy we leave behind." <br/>
-                        <span className="text-base font-sans font-normal not-italic text-slate-300 mt-3 block">
-                            Preserve your voice, wisdom, and memories with the world's most advanced AI archivist.
-                        </span>
-                    </p>
-
-                    <button 
-                        onClick={() => { setShowAuth(true); setIsSignUp(true); }}
-                        className="group relative bg-gradient-to-r from-legacy-gold to-amber-600 text-white px-14 py-6 rounded-full text-lg font-bold shadow-[0_0_40px_-10px_rgba(212,175,55,0.6)] hover:shadow-[0_0_60px_-5px_rgba(212,175,55,0.8)] transition-all hover:-translate-y-1 overflow-hidden border border-white/20"
+                    <motion.h1 
+                        variants={itemVariants}
+                        className="text-5xl md:text-7xl font-bold font-serif mb-6 leading-none tracking-tight drop-shadow-2xl"
                     >
-                        <span className="relative z-10 flex items-center gap-3">
-                            Begin Your Legacy <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                        </span>
-                        {/* Shine Effect */}
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent translate-x-[-150%] group-hover:translate-x-[150%] transition-transform duration-700 ease-in-out"></div>
-                    </button>
-                </div>
+                        Your Story,<br/>
+                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-legacy-gold via-amber-200 to-legacy-gold animate-gradient-x">Immortalized.</span>
+                    </motion.h1>
+                    
+                    <motion.p 
+                        variants={itemVariants}
+                        className="text-lg md:text-xl text-slate-300 mb-12 max-w-md mx-auto leading-relaxed font-light"
+                    >
+                        Construct a living digital legacy. Connect your social worlds, preserve your voice, and let your persona live forever.
+                    </motion.p>
 
-                {/* Features Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-32 max-w-6xl mx-auto w-full px-4 relative z-20">
-                    <FeatureCard 
-                        icon={Mic}
-                        title="Live Interviews"
-                        desc="Your AI biographer interviews you in real-time to capture your life chapters and wisdom."
-                        delay={0}
-                    />
-                    <FeatureCard 
-                        icon={Video}
-                        title="Motion Legacy"
-                        desc="Transform static photos into cinematic video memories using advanced generative AI."
-                        delay={100}
-                    />
-                    <FeatureCard 
-                        icon={Hourglass}
-                        title="Time Capsules"
-                        desc="Lock meaningful messages and secrets to be revealed only when the time is right."
-                        delay={200}
-                    />
-                </div>
+                    <motion.div variants={itemVariants} className="w-full max-w-sm space-y-4">
+                        <Button 
+                            onClick={() => { setShowAuth(true); setIsSignUp(true); }}
+                            className="w-full bg-gradient-to-r from-legacy-gold to-amber-600 hover:from-legacy-gold/90 hover:to-amber-600/90 text-white font-bold h-16 rounded-2xl text-lg shadow-[0_0_30px_rgba(180,148,31,0.3)] border border-white/20 backdrop-blur-sm transition-transform active:scale-95"
+                        >
+                            Begin Your Legacy <ArrowRight className="ml-2 w-5 h-5" />
+                        </Button>
+                        <button 
+                            onClick={() => { setShowAuth(true); setIsSignUp(false); }}
+                            className="text-sm text-slate-400 font-medium hover:text-white transition-colors py-2"
+                        >
+                            Already have a vault? <span className="underline decoration-slate-600 underline-offset-4">Sign In</span>
+                        </button>
+                    </motion.div>
+
+                    {/* Features Grid */}
+                    <motion.div 
+                        variants={itemVariants}
+                        className="grid grid-cols-4 gap-4 mt-16 max-w-lg w-full px-4"
+                    >
+                        {[
+                            { icon: Mic, label: "Voice" },
+                            { icon: Globe, label: "Social" },
+                            { icon: Fingerprint, label: "Persona" },
+                            { icon: Shield, label: "Vault" }
+                        ].map((feature, idx) => (
+                            <div key={idx} className="flex flex-col items-center gap-3 text-slate-400 group cursor-default">
+                                <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10 shadow-lg group-hover:bg-white/10 group-hover:border-legacy-gold/30 transition-all duration-300">
+                                    <feature.icon className="w-6 h-6 group-hover:text-legacy-gold transition-colors" />
+                                </div>
+                                <span className="text-[10px] uppercase font-bold tracking-widest opacity-60 group-hover:opacity-100 transition-opacity">{feature.label}</span>
+                            </div>
+                        ))}
+                    </motion.div>
+                </motion.div>
             </main>
 
-            {/* Footer */}
-            <footer className="py-10 text-center text-slate-400 text-sm relative z-10 font-serif">
-                <p>&copy; {new Date().getFullYear()} Ilive AI. Est. 2025.</p>
-            </footer>
-
-            {/* Auth Modal */}
-            {showAuth && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 text-slate-800 animate-fade-in">
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={() => setShowAuth(false)}></div>
-                    <div className="bg-legacy-paper rounded-3xl shadow-2xl w-full max-w-md p-10 relative z-10 border border-white/50">
-                        <div className="text-center mb-8">
-                            <Logo size="sm" animated={false} className="mb-4 text-slate-900" />
-                            <h2 className="text-3xl font-bold text-slate-900 font-serif">{isSignUp ? 'Create Legacy' : 'Welcome Back'}</h2>
-                            <p className="text-slate-500 mt-2 font-serif italic">
-                                {isSignUp ? 'Begin your journey to digital immortality.' : 'Continue writing your story.'}
-                            </p>
-                        </div>
-
-                        <form onSubmit={handleSubmit} className="space-y-5">
-                            {error && (
-                                <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-3 items-start">
-                                    <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-                                    <p className="text-sm text-red-700">{error}</p>
-                                </div>
-                            )}
-
-                            {isSignUp && (
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Full Name</label>
-                                    <input
-                                        type="text"
-                                        value={name}
-                                        onChange={(e) => setName(e.target.value)}
-                                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all"
-                                        placeholder="e.g. John Doe"
-                                    />
-                                </div>
-                            )}
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
-                                <input
-                                    type="email"
-                                    required
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    disabled={isLoading}
-                                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
-                                    placeholder="e.g. john@example.com"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Password</label>
-                                <input
-                                    type="password"
-                                    required
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    disabled={isLoading}
-                                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
-                                    placeholder="••••••••"
-                                />
-                            </div>
-
-                            {isSignUp && (
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Confirm Password</label>
-                                    <input
-                                        type="password"
-                                        required
-                                        value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                        disabled={isLoading}
-                                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-legacy-gold/50 focus:border-legacy-gold transition-all disabled:opacity-50"
-                                        placeholder="••••••••"
-                                    />
-                                </div>
-                            )}
-
-                            <button
-                                type="submit"
-                                disabled={isLoading}
-                                className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-600 text-white font-bold py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-2 mt-4 disabled:opacity-50"
-                            >
-                                {isLoading ? (
-                                    <>
-                                        <Loader className="w-4 h-4 animate-spin" />
-                                        Processing...
-                                    </>
-                                ) : (
-                                    <>
-                                        {isSignUp ? 'Start Free' : 'Access Vault'}
-                                        <ArrowRight className="w-4 h-4 text-legacy-gold" />
-                                    </>
-                                )}
-                            </button>
-                        </form>
-
-                        <div className="mt-8 text-center">
-                            <button 
-                                onClick={() => setIsSignUp(!isSignUp)}
-                                className="text-sm text-slate-500 hover:text-legacy-gold font-medium transition-colors font-serif italic"
-                            >
-                                {isSignUp ? "Already have a vault? Sign In" : "New to Ilive? Create Account"}
-                            </button>
-                        </div>
+            {/* Auth Drawer */}
+            <AnimatePresence>
+                {showAuth && (
+                    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+                        <motion.div 
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="absolute inset-0 bg-black/60 backdrop-blur-md" 
+                            onClick={() => setShowAuth(false)}
+                        ></motion.div>
                         
-                        <div className="mt-8 pt-6 border-t border-slate-200 flex items-center justify-center gap-2 text-[10px] text-slate-400 uppercase tracking-widest">
-                            <Shield className="w-3 h-3" />
-                            <span>Encrypted & Private Storage</span>
-                        </div>
+                        <motion.div 
+                            initial={{ y: "100%", opacity: 0.5 }}
+                            animate={{ y: 0, opacity: 1 }}
+                            exit={{ y: "100%", opacity: 0 }}
+                            transition={{ type: "spring", damping: 25, stiffness: 200 }}
+                            className="bg-slate-900/90 border border-white/10 shadow-2xl w-full max-w-md p-8 relative z-10 rounded-t-3xl sm:rounded-3xl backdrop-blur-xl"
+                        >
+                            <div className="w-12 h-1.5 bg-slate-700/50 rounded-full mx-auto mb-8 sm:hidden"></div>
+                            
+                            <div className="text-center mb-8">
+                                <h2 className="text-3xl font-bold font-serif text-white mb-2">{isSignUp ? 'Create Legacy' : 'Welcome Back'}</h2>
+                                <p className="text-slate-400 text-sm">
+                                    {isSignUp ? 'Initialize your secure digital vault.' : 'Authenticate to access your persona.'}
+                                </p>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-5">
+                                {isSignUp && (
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Identity</label>
+                                        <Input 
+                                            type="text" 
+                                            required 
+                                            value={name}
+                                            onChange={(e) => setName(e.target.value)}
+                                            className="bg-black/30 border-slate-700 text-white placeholder:text-slate-600 h-14 rounded-xl focus:border-legacy-gold/50 focus:ring-legacy-gold/20"
+                                            placeholder="Full Name"
+                                        />
+                                    </div>
+                                )}
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Credentials</label>
+                                    <Input 
+                                        type="email" 
+                                        required 
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="bg-black/30 border-slate-700 text-white placeholder:text-slate-600 h-14 rounded-xl focus:border-legacy-gold/50 focus:ring-legacy-gold/20"
+                                        placeholder="Email Address"
+                                    />
+                                </div>
+
+                                <Button type="submit" className="w-full bg-white text-slate-900 hover:bg-slate-200 h-14 rounded-xl font-bold text-lg mt-4 shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
+                                    {isSignUp ? 'Initialize Vault' : 'Unlock Access'}
+                                </Button>
+                            </form>
+
+                            <div className="mt-8 text-center pt-6 border-t border-white/5">
+                                <button 
+                                    onClick={() => setIsSignUp(!isSignUp)}
+                                    className="text-sm text-slate-400 hover:text-white font-medium transition-colors"
+                                >
+                                    {isSignUp ? "Already initialized? Sign In" : "New user? Create Account"}
+                                </button>
+                            </div>
+                        </motion.div>
                     </div>
-                </div>
-            )}
+                )}
+            </AnimatePresence>
         </div>
     );
 };
-
-const FeatureCard = ({ icon: Icon, title, desc, delay }: { icon: any, title: string, desc: string, delay: number }) => (
-    <div 
-        className="bg-white/5 backdrop-blur-md p-8 rounded-2xl border border-white/10 shadow-2xl hover:bg-white/10 transition-all text-left group hover:-translate-y-2 duration-500"
-        style={{ animationDelay: `${delay}ms` }}
-    >
-        <div className="w-14 h-14 bg-gradient-to-br from-white/10 to-white/5 rounded-2xl flex items-center justify-center mb-6 text-legacy-gold group-hover:scale-110 transition-transform border border-white/10 shadow-inner">
-            <Icon className="w-7 h-7" />
-        </div>
-        <h3 className="font-bold text-xl text-white mb-3 font-serif">{title}</h3>
-        <p className="text-slate-300 leading-relaxed font-light">{desc}</p>
-    </div>
-);
 
 export default LandingPage;

@@ -1,5 +1,6 @@
 
 
+
 export enum ViewState {
   LANDING = 'LANDING',
   ONBOARDING = 'ONBOARDING',
@@ -26,6 +27,12 @@ export interface ChatMessage {
   groundingUrls?: Array<{uri: string; title: string}>;
 }
 
+export interface JournalMedia {
+  type: 'image' | 'video' | 'audio';
+  source: string; // URL or Base64
+  mimeType?: string;
+}
+
 export interface JournalEntry {
   id: string;
   title: string;
@@ -38,6 +45,7 @@ export interface JournalEntry {
   };
   groundingLinks?: Array<{uri: string; title: string}>;
   timestamp?: number;
+  media?: JournalMedia;
 }
 
 export interface VeoGeneration {
@@ -66,17 +74,44 @@ export interface VoicePreference {
   name: string;
 }
 
+export interface SecurityConfig {
+  pin?: string;
+  enabled: boolean;
+}
+
+export interface TrainingResponse {
+  phaseId: string;
+  promptId: string;
+  question: string;
+  answer: string;
+  timestamp: number;
+}
+
+export interface SocialPermissions {
+  autoPost: boolean;
+  autoReply: boolean;
+  mimicStyle: boolean;
+}
+
+export interface SocialConnection {
+  platform: 'twitter' | 'instagram' | 'linkedin';
+  username?: string;
+  connected: boolean;
+  permissions: SocialPermissions;
+  lastSync?: number;
+}
+
 export interface UserProfileData {
   name: string;
   bio: string;
   avatar?: string;
-  avatar_url?: string;
   email?: string;
   avatarConfig?: AvatarConfig;
   personality?: PersonalityProfile;
-  personality_archetype?: string;
-  personality_traits?: any;
   voicePreference?: VoicePreference;
+  security?: SecurityConfig;
+  trainingResponses?: TrainingResponse[];
+  socialConnections?: SocialConnection[];
 }
 
 export interface Capsule {
@@ -129,5 +164,7 @@ declare global {
     aistudio?: AIStudio;
     webkitAudioContext: typeof AudioContext;
     UnicornStudio?: any;
+    Toastify: any;
+    VANTA: any;
   }
 }

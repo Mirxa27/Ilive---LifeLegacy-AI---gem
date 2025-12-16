@@ -1,8 +1,22 @@
-import { GoogleGenAI, LiveServerMessage, Modality, Type } from "@google/genai";
+import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
 
-// Initialize the API client
-// Note: We create a fresh instance in critical functions to ensure key validity if changed via UI
-const getAI = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Robust Environment Key Retrieval
+const getAPIKey = (): string => {
+    try {
+        // @ts-ignore
+        if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
+            // @ts-ignore
+            return process.env.API_KEY;
+        }
+    } catch (e) {
+        // Ignore reference errors
+    }
+    return '';
+};
+
+// Initialize the API client strictly
+// @ts-ignore
+const getAI = () => new GoogleGenAI({ apiKey: getAPIKey() });
 
 // --- UTILS ---
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -32,7 +46,6 @@ const withRetry = async <T>(
     } catch (error: any) {
         if (retries <= 0) throw error;
         
-        // Check if error is retryable (Network, 503 Service Unavailable, 429 Too Many Requests)
         const msg = error.message?.toLowerCase() || '';
         const isRetryable = msg.includes('fetch failed') || msg.includes('503') || msg.includes('429') || msg.includes('overloaded');
         
@@ -44,31 +57,55 @@ const withRetry = async <T>(
     }
 };
 
+// --- AUDIO CONTEXT MANAGEMENT ---
+let sharedAudioContext: AudioContext | null = null;
+
+const getGlobalAudioContext = () => {
+    if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+        sharedAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioContext.state === 'suspended') {
+        sharedAudioContext.resume();
+    }
+    return sharedAudioContext;
+};
+
+// --- ROBUST AUDIO PLAYER ---
 export const playPCMData = async (base64Data: string, sampleRate = 24000) => {
     try {
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate });
+        const audioContext = getGlobalAudioContext();
+        
         const binaryString = atob(base64Data);
         const len = binaryString.length;
         const bytes = new Uint8Array(len);
         for (let i = 0; i < len; i++) {
             bytes[i] = binaryString.charCodeAt(i);
         }
-        
-        const dataInt16 = new Int16Array(bytes.buffer);
-        const buffer = audioContext.createBuffer(1, dataInt16.length, sampleRate);
-        const channelData = buffer.getChannelData(0);
-        
-        for (let i = 0; i < dataInt16.length; i++) {
-            channelData[i] = dataInt16[i] / 32768.0;
+
+        let audioBuffer: AudioBuffer;
+
+        try {
+            // Attempt 1: Standard Browser Decoding
+            const bufferCopy = bytes.buffer.slice(0);
+            audioBuffer = await audioContext.decodeAudioData(bufferCopy);
+        } catch (decodeError) {
+            // Attempt 2: Fallback to Raw PCM
+            const dataInt16 = new Int16Array(bytes.buffer);
+            audioBuffer = audioContext.createBuffer(1, dataInt16.length, sampleRate);
+            const channelData = audioBuffer.getChannelData(0);
+            
+            for (let i = 0; i < dataInt16.length; i++) {
+                channelData[i] = dataInt16[i] / 32768.0;
+            }
         }
 
         const source = audioContext.createBufferSource();
-        source.buffer = buffer;
+        source.buffer = audioBuffer;
         source.connect(audioContext.destination);
         source.start();
         return source;
     } catch (e) {
-        console.error("Audio playback error:", e);
+        console.error("Audio playback fatal error:", e);
         throw e;
     }
 };
@@ -85,7 +122,7 @@ export const sendMessageToAvatar = async (
       const model = "gemini-3-pro-preview";
       
       const config: any = {
-          systemInstruction: systemInstruction || "You are the digital avatar of the user, created to preserve their legacy. You share their values, stories, and wisdom. Be empathetic, thoughtful, and authentic.",
+          systemInstruction: systemInstruction || "You are the digital avatar of the user, created to preserve their legacy.",
       };
 
       if (useThinking) {
@@ -103,53 +140,35 @@ export const sendMessageToAvatar = async (
   });
 };
 
-// --- DAILY QUOTE GENERATION ---
+// --- DAILY QUOTE ---
 export const generateDailyQuote = async (archetype: string, name: string) => {
     return withRetry(async () => {
         const ai = getAI();
-        const model = "gemini-2.5-flash"; // Flash is sufficient for quotes
+        const model = "gemini-2.5-flash"; 
 
-        const prompt = `Generate a short, profound, and personalized daily motivational quote for someone named ${name} who identifies with the archetype of "${archetype}". 
-        The quote should inspire them to build their legacy. 
-        Return ONLY the quote text. No quotation marks, no preamble.`;
+        const prompt = `Generate a short, profound quote for ${name} (${archetype}). Return ONLY text.`;
 
         const response = await ai.models.generateContent({
             model,
             contents: prompt
         });
 
-        return response.text.trim();
+        return response.text?.trim() || "Your legacy is built one day at a time.";
     });
 };
 
-// --- PERSONALITY ANALYSIS (Gemini 3 Pro) ---
+// --- PERSONALITY ANALYSIS ---
 export const analyzePersonality = async (answers: string[]) => {
     return withRetry(async () => {
         const ai = getAI();
         const model = "gemini-3-pro-preview";
 
         const prompt = `
-        You are an expert psychologist and biographer specializing in digital legacy. 
-        Analyze the following answers provided by a user during their onboarding assessment.
+        Analyze these user answers to identify their Legacy Archetype.
+        Answers: ${answers.join(' | ')}
         
-        User Answers:
-        ${answers.map((a, i) => `${i + 1}. ${a}`).join('\n')}
-        
-        Based on these answers, identify their "Legacy Archetype" (e.g., The Sage, The Guardian, The Visionary, The Heart, The Creator, The Adventurer, The Architect).
-        Provide a deep, empathetic description of their personality, core values, and what kind of legacy they are likely building.
-        Identify 3 key personality traits.
-        Finally, recommend the best feature for them to start with:
-        - "LIVE_AVATAR" (if they are talkative, reflective, or have many stories)
-        - "IMAGE_STUDIO" (if they are visual, artistic, or detail-oriented)
-        - "MEMORY_CAPSULES" (if they are future-oriented, protective, or sentimental)
-
-        Return the result in strictly valid JSON format:
-        {
-        "archetype": "string",
-        "traits": ["string", "string", "string"],
-        "description": "string",
-        "suggestedFeature": "string"
-        }
+        Return JSON: { "archetype": string, "traits": string[], "description": string, "suggestedFeature": string }
+        suggestedFeature must be one of: LIVE_AVATAR, IMAGE_STUDIO, MEMORY_CAPSULES.
         `;
 
         const response = await ai.models.generateContent({
@@ -157,21 +176,30 @@ export const analyzePersonality = async (answers: string[]) => {
             contents: prompt,
             config: {
                 responseMimeType: "application/json",
-                thinkingConfig: { thinkingBudget: 1024 } // Use thinking to ensure deep psychological analysis
+                thinkingConfig: { thinkingBudget: 1024 } 
             }
         });
 
         const text = response.text;
         if (!text) throw new Error("No analysis generated");
         
-        // Ensure clean JSON parsing
-        const jsonStr = text.replace(/```json|```/g, '').trim();
-        return JSON.parse(jsonStr);
+        try {
+            const jsonStr = text.replace(/```json|```/g, '').trim();
+            return JSON.parse(jsonStr);
+        } catch (e) {
+            console.error("JSON Parse Error", e);
+            return {
+                archetype: "The Pioneer",
+                traits: ["Resilient", "Authentic"],
+                description: "A builder of new paths.",
+                suggestedFeature: "LIVE_AVATAR"
+            };
+        }
     });
 };
 
-// --- ANALYSIS (Gemini 3 Pro) ---
-export const analyzeImage = async (base64Image: string, prompt: string = "Analyze this image in detail.") => {
+// --- VISION ---
+export const analyzeImage = async (base64Image: string, prompt: string = "Analyze this image.") => {
     return withRetry(async () => {
         const ai = getAI();
         const model = "gemini-3-pro-preview";
@@ -180,12 +208,7 @@ export const analyzeImage = async (base64Image: string, prompt: string = "Analyz
             model,
             contents: {
                 parts: [
-                    {
-                        inlineData: {
-                            mimeType: 'image/png',
-                            data: base64Image
-                        }
-                    },
+                    { inlineData: { mimeType: 'image/png', data: base64Image } },
                     { text: prompt }
                 ]
             }
@@ -203,12 +226,7 @@ export const analyzeVideo = async (base64Video: string, mimeType: string, prompt
             model,
             contents: {
                 parts: [
-                    {
-                        inlineData: {
-                            mimeType: mimeType,
-                            data: base64Video
-                        }
-                    },
+                    { inlineData: { mimeType: mimeType, data: base64Video } },
                     { text: prompt }
                 ]
             }
@@ -217,7 +235,7 @@ export const analyzeVideo = async (base64Video: string, mimeType: string, prompt
     });
 };
 
-// --- VOICE & AUDIO (Gemini 2.5 Flash) ---
+// --- AUDIO/SPEECH ---
 export const transcribeAudio = async (base64Audio: string, mimeType: string) => {
     return withRetry(async () => {
         const ai = getAI();
@@ -227,13 +245,8 @@ export const transcribeAudio = async (base64Audio: string, mimeType: string) => 
             model,
             contents: {
                 parts: [
-                    {
-                        inlineData: {
-                            mimeType: mimeType,
-                            data: base64Audio
-                        }
-                    },
-                    { text: "Transcribe this audio exactly as spoken." }
+                    { inlineData: { mimeType: mimeType, data: base64Audio } },
+                    { text: "Transcribe exactly." }
                 ]
             }
         });
@@ -265,7 +278,7 @@ export const generateSpeech = async (text: string, voiceName: string = 'Kore') =
     });
 };
 
-// --- SEARCH GROUNDING (Gemini 2.5 Flash) ---
+// --- GROUNDING ---
 export const searchWorldInfo = async (query: string) => {
   return withRetry(async () => {
       const ai = getAI();
@@ -274,94 +287,71 @@ export const searchWorldInfo = async (query: string) => {
       const response = await ai.models.generateContent({
           model,
           contents: query,
-          config: {
-          tools: [{ googleSearch: {} }],
-          },
+          config: { tools: [{ googleSearch: {} }] },
       });
 
       const text = response.text;
       const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      
       const urls = groundingChunks
           .map((chunk: any) => chunk.web)
           .filter((web: any) => web)
           .map((web: any) => ({ uri: web.uri, title: web.title }));
 
-      return { text, urls };
+      return { text: text || "No information found.", urls };
   });
 };
 
-// --- MAPS GROUNDING (Gemini 2.5 Flash) ---
 export const findPlaces = async (query: string, userLocation?: { lat: number; lng: number }) => {
   return withRetry(async () => {
       const ai = getAI();
       const model = "gemini-2.5-flash";
 
-      const config: any = {
-        tools: [{ googleMaps: {} }],
-      };
-
+      const config: any = { tools: [{ googleMaps: {} }] };
       if (userLocation) {
         config.toolConfig = {
           retrievalConfig: {
-            latLng: {
-              latitude: userLocation.lat,
-              longitude: userLocation.lng
-            }
+            latLng: { latitude: userLocation.lat, longitude: userLocation.lng }
           }
         };
       }
 
-      const response = await ai.models.generateContent({
-          model,
-          contents: query,
-          config,
-      });
+      const response = await ai.models.generateContent({ model, contents: query, config });
 
       const text = response.text;
       const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      
       const urls: {uri: string; title: string}[] = [];
 
       groundingChunks.forEach((chunk: any) => {
-          if (chunk.web?.uri) {
-              urls.push({ uri: chunk.web.uri, title: chunk.web.title || "Web Source" });
-          }
-          if (chunk.maps?.uri) {
-              urls.push({ uri: chunk.maps.uri, title: chunk.maps.title || "Map Location" });
-          }
+          if (chunk.web?.uri) urls.push({ uri: chunk.web.uri, title: chunk.web.title || "Web Source" });
+          if (chunk.maps?.uri) urls.push({ uri: chunk.maps.uri, title: chunk.maps.title || "Map Location" });
       });
 
-      return { text, urls };
+      return { text: text || "No places found.", urls };
   });
 };
 
-// --- IMAGE GENERATION (Gemini 3 Pro Image) ---
+// --- IMAGE GENERATION ---
 export const generateLegacyImage = async (
     prompt: string, 
     size: '1K' | '2K' | '4K' = '1K',
     aspectRatio: "1:1" | "3:4" | "4:3" | "16:9" | "9:16" = "1:1"
 ) => {
-    // Check Key - Not wrapped in retry to avoid multi-prompts
+    // Force Key Selection for High Quality Models
     if (window.aistudio && typeof window.aistudio.hasSelectedApiKey === 'function') {
         const hasKey = await window.aistudio.hasSelectedApiKey();
-        if (!hasKey) {
-             await window.aistudio.openSelectKey();
-        }
+        if (!hasKey) await window.aistudio.openSelectKey();
     }
 
-    return withRetry(async () => {
-        const ai = getAI();
-        const model = "gemini-3-pro-image-preview";
+    // IMPORTANT: Create new instance to pick up the key if user just selected it
+    const ai = new GoogleGenAI({ apiKey: getAPIKey() });
+    const model = "gemini-3-pro-image-preview";
 
+    try {
         const response = await ai.models.generateContent({
             model,
             contents: { parts: [{ text: prompt }] },
             config: {
-                imageConfig: {
-                    imageSize: size,
-                    aspectRatio: aspectRatio
-                }
+                imageConfig: { imageSize: size, aspectRatio: aspectRatio }
             }
         });
 
@@ -370,39 +360,18 @@ export const generateLegacyImage = async (
                 return `data:image/png;base64,${part.inlineData.data}`;
             }
         }
-        throw new Error("No image data received from the model.");
-    });
+        throw new Error("No image data received.");
+    } catch (e: any) {
+        throw new Error(`Image Generation Error: ${e.message}`);
+    }
 };
 
-// --- 3D AVATAR GENERATION FLOW ---
 export const generate3DAvatarFromImage = async (base64Image: string): Promise<string> => {
-    // 1. Analyze the facial features
-    const analysisPrompt = "Analyze this face for a 3D character creation. Describe age, gender, ethnicity, skin tone, eye color, hair color and style, facial hair, glasses, and key facial structure features. Keep it descriptive but concise.";
-    
-    let analysis = "";
-    try {
-        analysis = await analyzeImage(base64Image, analysisPrompt);
-    } catch (e) {
-        throw new Error("Unable to analyze face. Please ensure the photo is clear and well-lit.");
-    }
-    
-    // 2. Generate a 3D render
-    const generationPrompt = `Generate a high-quality 3D avatar in a Pixar/Disney animation style based on this description: ${analysis}.
-    
-    Key Visual Details:
-    - Style: High-end 3D character render, Unreal Engine 5, 8k resolution.
-    - Expression: Friendly, approachable, warm smile, looking at camera.
-    - Lighting: Cinematic studio lighting, soft rim light, global illumination.
-    - Materials: Subsurface scattering for skin, realistic hair texture.
-    - Background: Soft, neutral gradient (slate/blue/grey) to emphasize the character.
-    - Framing: Head and shoulders portrait, center composition.
-    
-    Ensure the character retains the key identity features (hair, skin, eyes, glasses) described.`;
-    
-    return generateLegacyImage(generationPrompt, '1K', '1:1');
+    const analysis = await analyzeImage(base64Image, "Describe age, gender, ethnicity, skin tone, eye color, hair style/color, glasses, and facial features concisely.");
+    const prompt = `Generate a high-end 3D character render in Pixar style. Features: ${analysis}. Studio lighting, soft background.`;
+    return generateLegacyImage(prompt, '1K', '1:1');
 }
 
-// --- IMAGE EDITING (Gemini 2.5 Flash Image) ---
 export const editLegacyImage = async (base64Image: string, prompt: string) => {
     return withRetry(async () => {
         const ai = getAI();
@@ -412,27 +381,20 @@ export const editLegacyImage = async (base64Image: string, prompt: string) => {
             model,
             contents: {
                 parts: [
-                    {
-                        inlineData: {
-                            mimeType: 'image/png',
-                            data: base64Image
-                        }
-                    },
+                    { inlineData: { mimeType: 'image/png', data: base64Image } },
                     { text: prompt }
                 ]
             }
         });
 
         for (const part of response.candidates?.[0]?.content?.parts || []) {
-            if (part.inlineData) {
-                return `data:image/png;base64,${part.inlineData.data}`;
-            }
+            if (part.inlineData) return `data:image/png;base64,${part.inlineData.data}`;
         }
         throw new Error("Model did not return an edited image.");
     });
 };
 
-// --- VEO VIDEO GENERATION ---
+// --- VEO VIDEO GENERATION (STRICT POLLING) ---
 export const generateVeoVideo = async (
     prompt: string, 
     aspectRatio: '16:9' | '9:16', 
@@ -440,15 +402,14 @@ export const generateVeoVideo = async (
 ) => {
     if (window.aistudio && typeof window.aistudio.hasSelectedApiKey === 'function') {
         const hasKey = await window.aistudio.hasSelectedApiKey();
-        if (!hasKey) {
-            await window.aistudio.openSelectKey();
-        }
+        if (!hasKey) await window.aistudio.openSelectKey();
     }
 
-    const ai = getAI();
+    // New instance for fresh key
+    const ai = new GoogleGenAI({ apiKey: getAPIKey() });
     const model = 'veo-3.1-fast-generate-preview';
 
-    let config: any = {
+    const config: any = {
         numberOfVideos: 1,
         resolution: '720p',
         aspectRatio: aspectRatio
@@ -456,68 +417,77 @@ export const generateVeoVideo = async (
 
     let operation;
     
-    if (imageBytes) {
-        operation = await ai.models.generateVideos({
-            model,
-            prompt,
-            image: {
-                imageBytes,
-                mimeType: 'image/png'
-            },
-            config
-        });
-    } else {
-        operation = await ai.models.generateVideos({
-            model,
-            prompt,
-            config
-        });
+    try {
+        if (imageBytes) {
+            operation = await ai.models.generateVideos({
+                model,
+                prompt, // Prompt is optional when image provided but good to include
+                image: { imageBytes, mimeType: 'image/png' },
+                config
+            });
+        } else {
+            operation = await ai.models.generateVideos({
+                model,
+                prompt,
+                config
+            });
+        }
+    } catch(e: any) {
+        throw new Error(`Failed to start Veo: ${e.message}`);
     }
 
-    // Poll for completion with safety timeout (2 minutes)
-    const startTime = Date.now();
-    const TIMEOUT = 120000; 
-
+    // STRICT Polling Pattern
     while (!operation.done) {
-        if (Date.now() - startTime > TIMEOUT) {
-            throw new Error("Video generation timed out.");
-        }
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        await new Promise(resolve => setTimeout(resolve, 10000)); // 10s delay
         operation = await ai.operations.getVideosOperation({ operation });
     }
 
     const videoUri = operation.response?.generatedVideos?.[0]?.video?.uri;
     if (!videoUri) throw new Error("Video generation completed but returned no URI.");
     
-    return `${videoUri}&key=${process.env.API_KEY}`;
+    return `${videoUri}&key=${getAPIKey()}`;
 };
 
 
 // --- LIVE API (AUDIO) ---
+export interface LiveConfig {
+    systemInstruction?: string;
+    voiceName?: string;
+    suppressPlayback?: boolean;
+    onTextOutputChunk?: (text: string) => void;
+}
+
 export class LiveClient {
     private sessionPromise: Promise<any> | null = null;
     private inputAudioContext: AudioContext | null = null;
     private outputAudioContext: AudioContext | null = null;
+    private outputNode: GainNode | null = null;
+    private analyser: AnalyserNode | null = null;
     private nextStartTime: number = 0;
     private sources: Set<AudioBufferSourceNode> = new Set();
+    private dataArray: Uint8Array | null = null;
+    private onTextOutputChunk: ((text: string) => void) | null = null;
     
     constructor(private onTranscription: (inText: string, outText: string) => void) {}
 
-    async connect(systemInstruction?: string, voiceName: string = 'Zephyr') {
+    async connect(config: LiveConfig) {
         const ai = getAI();
         const model = 'gemini-2.5-flash-native-audio-preview-09-2025';
+        this.onTextOutputChunk = config.onTextOutputChunk || null;
 
         try {
             this.inputAudioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
             this.outputAudioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
             
-            // Resume context immediately in case of user gesture policy
-            if (this.outputAudioContext.state === 'suspended') {
-                await this.outputAudioContext.resume();
-            }
+            if (this.outputAudioContext.state === 'suspended') await this.outputAudioContext.resume();
 
-            const outputNode = this.outputAudioContext.createGain();
-            outputNode.connect(this.outputAudioContext.destination);
+            this.outputNode = this.outputAudioContext.createGain();
+            this.outputNode.connect(this.outputAudioContext.destination);
+
+            this.analyser = this.outputAudioContext.createAnalyser();
+            this.analyser.fftSize = 256;
+            this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+            this.outputNode.connect(this.analyser);
 
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
@@ -529,10 +499,10 @@ export class LiveClient {
                         const source = this.inputAudioContext.createMediaStreamSource(stream);
                         const scriptProcessor = this.inputAudioContext.createScriptProcessor(4096, 1, 1);
                         scriptProcessor.onaudioprocess = (e) => {
-                            if (!this.sessionPromise) return; // Disconnected
+                            if (!this.sessionPromise) return; 
                             const inputData = e.inputBuffer.getChannelData(0);
                             const pcmBlob = this.createBlob(inputData);
-                            this.sessionPromise.then(session => {
+                            this.sessionPromise!.then(session => {
                                 session.sendRealtimeInput({ media: pcmBlob });
                             }).catch(err => console.error("Session send error", err));
                         };
@@ -540,9 +510,9 @@ export class LiveClient {
                         scriptProcessor.connect(this.inputAudioContext.destination);
                     },
                     onmessage: async (message: LiveServerMessage) => {
-                        // Audio Output
+                        // 1. Audio Output
                         const audioData = message.serverContent?.modelTurn?.parts[0]?.inlineData?.data;
-                        if (audioData && this.outputAudioContext) {
+                        if (audioData && !config.suppressPlayback && this.outputAudioContext && this.outputNode) {
                             this.nextStartTime = Math.max(this.nextStartTime, this.outputAudioContext.currentTime);
                             const audioBuffer = await this.decodeAudioData(
                                 this.decode(audioData),
@@ -552,54 +522,47 @@ export class LiveClient {
                             );
                             const source = this.outputAudioContext.createBufferSource();
                             source.buffer = audioBuffer;
-                            source.connect(outputNode);
+                            source.connect(this.outputNode);
                             source.addEventListener('ended', () => this.sources.delete(source));
                             source.start(this.nextStartTime);
                             this.nextStartTime += audioBuffer.duration;
                             this.sources.add(source);
                         }
 
-                        // Transcription
-                        let inText = '';
-                        let outText = '';
-                        if (message.serverContent?.inputTranscription) {
-                            inText = message.serverContent.inputTranscription.text || '';
-                        }
-                        if (message.serverContent?.outputTranscription) {
-                            outText = message.serverContent.outputTranscription.text || '';
-                        }
-                        if (inText || outText) {
-                            this.onTranscription(inText, outText);
+                        // 2. Transcription
+                        if (message.serverContent?.outputTranscription?.text && this.onTextOutputChunk) {
+                            this.onTextOutputChunk(message.serverContent.outputTranscription.text);
                         }
 
-                        // Interruption
+                        let inText = message.serverContent?.inputTranscription?.text || '';
+                        let outText = message.serverContent?.outputTranscription?.text || '';
+                        if (inText || outText) this.onTranscription(inText, outText);
+
+                        // 3. Interruption
                         if (message.serverContent?.interrupted) {
                             this.sources.forEach(s => s.stop());
                             this.sources.clear();
                             this.nextStartTime = 0;
                         }
                     },
-                    onerror: (e) => {
-                        console.error("Live API Error", e);
-                        throw new Error("Live session error");
-                    },
+                    onerror: (e) => console.error("Live API Error", e),
                     onclose: () => console.log('Live Session Closed')
                 },
                 config: {
-                    responseModalities: [Modality.AUDIO],
+                    responseModalities: [Modality.AUDIO], // Must be AUDIO
                     speechConfig: {
-                        voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName } }
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: config.voiceName || 'Zephyr' } }
                     },
-                    systemInstruction: systemInstruction || "You are a warm, engaging biographer. You are interviewing the user to learn about their life story. Ask insightful questions.",
+                    systemInstruction: config.systemInstruction || "You are a warm, engaging biographer.",
                     inputAudioTranscription: {},
-                    outputAudioTranscription: {}
+                    outputAudioTranscription: {} 
                 }
             });
 
             await this.sessionPromise;
         } catch (error) {
             console.error("Connection failed", error);
-            await this.disconnect(); // Cleanup
+            await this.disconnect(); 
             throw error;
         }
     }
@@ -608,54 +571,62 @@ export class LiveClient {
         if (this.sessionPromise) {
             try {
                 const session = await this.sessionPromise;
-                if (session && typeof session.close === 'function') {
-                    session.close();
-                }
-            } catch (e) {
-                console.log("Error closing session", e);
-            }
+                if (session && typeof session.close === 'function') session.close();
+            } catch (e) { console.log("Error closing session", e); }
         }
-        
-        if (this.inputAudioContext) {
-            try { await this.inputAudioContext.close(); } catch {}
-        }
-        if (this.outputAudioContext) {
-             try { await this.outputAudioContext.close(); } catch {}
-        }
+        try { await this.inputAudioContext?.close(); } catch {}
+        try { await this.outputAudioContext?.close(); } catch {}
 
         this.sessionPromise = null;
         this.inputAudioContext = null;
         this.outputAudioContext = null;
+        this.outputNode = null;
+        this.analyser = null;
         this.nextStartTime = 0;
         this.sources.forEach(s => s.stop());
         this.sources.clear();
     }
 
+    async playExternalAudio(blob: Blob) {
+        if (!this.outputAudioContext || !this.outputNode) return;
+        try {
+            const arrayBuffer = await blob.arrayBuffer();
+            const audioBuffer = await this.outputAudioContext.decodeAudioData(arrayBuffer);
+            this.nextStartTime = Math.max(this.nextStartTime, this.outputAudioContext.currentTime);
+            const source = this.outputAudioContext.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(this.outputNode);
+            source.addEventListener('ended', () => this.sources.delete(source));
+            source.start(this.nextStartTime);
+            this.nextStartTime += audioBuffer.duration;
+            this.sources.add(source);
+        } catch (e) { console.error("External audio playback error", e); }
+    }
+
+    getVolume(): number {
+        if (!this.analyser || !this.dataArray) return 0;
+        this.analyser.getByteFrequencyData(this.dataArray);
+        let sum = 0;
+        for (let i = 0; i < this.dataArray.length; i++) sum += this.dataArray[i];
+        return sum / this.dataArray.length;
+    }
+
     private createBlob(data: Float32Array): { data: string, mimeType: string } {
         const l = data.length;
         const int16 = new Int16Array(l);
-        for (let i = 0; i < l; i++) {
-            int16[i] = data[i] * 32768;
-        }
+        for (let i = 0; i < l; i++) int16[i] = data[i] * 32768;
         let binary = '';
         const bytes = new Uint8Array(int16.buffer);
         const len = bytes.byteLength;
-        for (let i = 0; i < len; i++) {
-            binary += String.fromCharCode(bytes[i]);
-        }
-        return {
-            data: btoa(binary),
-            mimeType: 'audio/pcm;rate=16000'
-        };
+        for (let i = 0; i < len; i++) binary += String.fromCharCode(bytes[i]);
+        return { data: btoa(binary), mimeType: 'audio/pcm;rate=16000' };
     }
 
     private decode(base64: string) {
         const binaryString = atob(base64);
         const len = binaryString.length;
         const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
-        }
+        for (let i = 0; i < len; i++) bytes[i] = binaryString.charCodeAt(i);
         return bytes;
     }
 
@@ -665,9 +636,7 @@ export class LiveClient {
         const buffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
         for (let channel = 0; channel < numChannels; channel++) {
             const channelData = buffer.getChannelData(channel);
-            for (let i = 0; i < frameCount; i++) {
-                channelData[i] = dataInt16[i * numChannels + channel] / 32768.0;
-            }
+            for (let i = 0; i < frameCount; i++) channelData[i] = dataInt16[i * numChannels + channel] / 32768.0;
         }
         return buffer;
     }
