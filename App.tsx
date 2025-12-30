@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, Suspense } from 'react';
 import { ViewState, UserProfileData } from './types';
 import StorageService from './services/storageService';
@@ -6,7 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { 
   Home, User, Book, Menu, X, Plus, Settings, Mic, Video, 
   Image as ImageIcon, MessageSquare, LogOut, HeartHandshake,
-  WifiOff, Moon, Sun, Monitor
+  WifiOff, Moon, Sun, Monitor, PenTool
 } from 'lucide-react';
 import { cn } from './utils';
 
@@ -42,7 +43,7 @@ const AppShell = () => {
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [showFab, setShowFab] = useState(false);
 
-    // Initial Auth Check
+    // Initial Auth & Event Listeners
     useEffect(() => {
         const check = () => {
             if (!StorageService.Auth.isAuthenticated()) {
@@ -61,8 +62,27 @@ const AppShell = () => {
         };
         check();
         
-        window.addEventListener('online', () => setIsOnline(true));
-        window.addEventListener('offline', () => setIsOnline(false));
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        const handleStorageQuota = () => {
+             if (typeof window.Toastify !== 'undefined') {
+                window.Toastify({ 
+                    text: "Storage Warning: Device space is full. Please export your legacy.", 
+                    style: { background: "#ef4444" },
+                    duration: 5000 
+                }).showToast();
+             }
+        };
+
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        window.addEventListener('storage-quota-exceeded', handleStorageQuota);
+
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+            window.removeEventListener('storage-quota-exceeded', handleStorageQuota);
+        };
     }, []);
 
     const handleLoginSuccess = () => {
@@ -76,6 +96,11 @@ const AppShell = () => {
     };
 
     const handleViewChange = (view: ViewState) => {
+        // Refresh profile on navigation to ensure consistency
+        if (view === ViewState.HOME || view === ViewState.PROFILE) {
+             const profile = StorageService.Profile.getProfile();
+             setUserProfile(profile);
+        }
         setCurrentView(view);
         setShowFab(false);
     };
@@ -102,21 +127,25 @@ const AppShell = () => {
 
     // --- App Layout ---
     return (
-        <div className="flex flex-col h-[100dvh] bg-background text-foreground overflow-hidden">
+        <div className="flex flex-col h-[100dvh] bg-background text-foreground overflow-hidden transition-colors duration-300">
             
             {/* Top Bar (Mobile Safe Area) */}
             <header className="sticky top-0 z-40 w-full bg-background/80 backdrop-blur-md border-b border-border pt-safe">
                 <div className="flex items-center justify-between px-4 h-14">
-                    <div className="flex items-center gap-2" onClick={() => setCurrentView(ViewState.HOME)}>
+                    <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView(ViewState.HOME)}>
                         <Logo size="sm" animated={false} />
                         <span className="font-serif font-bold text-lg tracking-tight">Ilive</span>
                     </div>
                     
                     <div className="flex items-center gap-2">
-                        {!isOnline && <WifiOff className="w-4 h-4 text-destructive" />}
+                        {!isOnline && (
+                            <div className="flex items-center gap-1.5 bg-red-50 text-red-600 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                                <WifiOff className="w-3 h-3" /> Offline
+                            </div>
+                        )}
                         <button 
                             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                            className="p-2 rounded-full hover:bg-muted active:scale-95 transition-all"
+                            className="p-2 rounded-full hover:bg-muted active:scale-95 transition-all text-muted-foreground hover:text-foreground"
                         >
                             {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
                         </button>
@@ -147,7 +176,7 @@ const AppShell = () => {
                             { view: ViewState.CHAT_BOT, comp: ChatBot, props: { userProfile } },
                             { view: ViewState.VEO_STUDIO, comp: VeoStudio, props: {} },
                             { view: ViewState.IMAGE_STUDIO, comp: ImageStudio, props: {} },
-                            { view: ViewState.VOICE_STUDIO, comp: VoiceStudio, props: { userProfile, onSave: (p: UserProfileData) => { StorageService.Profile.saveProfile(p); setUserProfile(p); } } },
+                            { view: ViewState.VOICE_STUDIO, comp: VoiceStudio, props: { userProfile, onSave: (p: any) => { StorageService.Profile.saveProfile(p); setUserProfile(p); } } },
                             { view: ViewState.THERAPY_BOT, comp: TherapyBot, props: { userProfile } },
                         ].map(item => (
                             currentView === item.view && (
@@ -156,8 +185,8 @@ const AppShell = () => {
                                     initial={{ opacity: 0, x: 20 }}
                                     animate={{ opacity: 1, x: 0 }}
                                     exit={{ opacity: 0, x: -20 }}
-                                    transition={{ duration: 0.2 }}
-                                    className="h-full overflow-y-auto pb-32 px-4 pt-4"
+                                    transition={{ duration: 0.3, ease: "easeOut" }}
+                                    className="h-full overflow-y-auto pb-32 px-4 pt-4 scrollbar-hide"
                                 >
                                     <item.comp {...item.props} />
                                 </motion.div>
@@ -181,17 +210,21 @@ const AppShell = () => {
                                 { id: ViewState.IMAGE_STUDIO, label: 'Create Art', icon: ImageIcon, color: 'bg-amber-500' },
                                 { id: ViewState.VEO_STUDIO, label: 'Create Video', icon: Video, color: 'bg-blue-500' },
                                 { id: ViewState.CHAT_BOT, label: 'Chat', icon: MessageSquare, color: 'bg-emerald-500' },
+                                { id: ViewState.JOURNAL, label: 'Write Memory', icon: PenTool, color: 'bg-slate-900 dark:bg-white dark:text-slate-900' },
                             ].map((action, i) => (
                                 <motion.button
                                     key={action.id}
-                                    initial={{ x: 20, opacity: 0 }}
-                                    animate={{ x: 0, opacity: 1 }}
-                                    transition={{ delay: i * 0.05 }}
-                                    onClick={() => handleViewChange(action.id)}
+                                    initial={{ x: 20, opacity: 0, scale: 0.8 }}
+                                    animate={{ x: 0, opacity: 1, scale: 1 }}
+                                    transition={{ delay: i * 0.05, type: "spring" }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleViewChange(action.id);
+                                    }}
                                     className="flex items-center gap-3 group"
                                 >
-                                    <span className="bg-card text-card-foreground text-xs font-bold px-3 py-1.5 rounded-lg shadow-md">{action.label}</span>
-                                    <div className={`w-12 h-12 rounded-full shadow-lg flex items-center justify-center text-white ${action.color}`}>
+                                    <span className="bg-popover text-popover-foreground text-xs font-bold px-3 py-1.5 rounded-lg shadow-md border border-border">{action.label}</span>
+                                    <div className={`w-12 h-12 rounded-full shadow-xl flex items-center justify-center text-white transition-transform group-hover:scale-110 ${action.color}`}>
                                         <action.icon className="w-5 h-5" />
                                     </div>
                                 </motion.button>
@@ -204,15 +237,15 @@ const AppShell = () => {
             <button 
                 onClick={() => setShowFab(!showFab)}
                 className={cn(
-                    "fixed bottom-24 right-6 z-50 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center transition-transform active:scale-90",
-                    showFab ? "rotate-45" : ""
+                    "fixed bottom-24 right-6 z-50 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center transition-all duration-300 hover:shadow-2xl active:scale-90",
+                    showFab ? "rotate-45 bg-destructive text-white" : ""
                 )}
             >
                 <Plus className="w-6 h-6" />
             </button>
 
             {/* Bottom Tab Bar (Mobile Navigation) */}
-            <nav className="fixed bottom-0 left-0 right-0 bg-background/80 backdrop-blur-xl border-t border-border pb-safe z-40">
+            <nav className="fixed bottom-0 left-0 right-0 bg-background/90 backdrop-blur-xl border-t border-border pb-safe z-40">
                 <div className="flex justify-around items-center h-16">
                     {[
                         { id: ViewState.HOME, label: 'Home', icon: Home },
@@ -227,10 +260,14 @@ const AppShell = () => {
                                 onClick={() => handleViewChange(tab.id)}
                                 className="flex-1 flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform"
                             >
-                                <div className={cn("p-1.5 rounded-xl transition-colors", isActive ? "bg-primary/10 text-primary" : "text-muted-foreground")}>
+                                <motion.div 
+                                    className={cn("p-1.5 rounded-xl transition-colors relative", isActive ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+                                    whileTap={{ scale: 0.9 }}
+                                >
                                     <tab.icon className={cn("w-6 h-6", isActive && "fill-current")} />
-                                </div>
-                                <span className={cn("text-[10px] font-medium", isActive ? "text-primary" : "text-muted-foreground")}>{tab.label}</span>
+                                    {isActive && <motion.div layoutId="nav-pill" className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-1 h-1 bg-primary rounded-full" />}
+                                </motion.div>
+                                <span className={cn("text-[10px] font-medium transition-colors", isActive ? "text-primary" : "text-muted-foreground")}>{tab.label}</span>
                             </button>
                         );
                     })}

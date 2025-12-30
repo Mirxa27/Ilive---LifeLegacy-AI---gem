@@ -29,7 +29,8 @@ const JournalMaps: React.FC = () => {
                 );
                 location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
             } catch (e) {
-                console.log("Location denied or timeout, using default");
+                // Non-blocking error for location
+                if (typeof Toastify !== 'undefined') Toastify({ text: "Using global search (Location unavailable)", style: { background: "#f59e0b" } }).showToast();
             }
 
             const data = await findPlaces(query, location);

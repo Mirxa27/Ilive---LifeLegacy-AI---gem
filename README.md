@@ -1,66 +1,82 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
 
-# I-Live: LifeLegacy AI
+# Ilive - LifeLegacy AI
 
-An innovative app designed to help individuals document their life experiences, values, morals, and personal philosophies. This unique platform leverages advanced AI to create personalized avatars that reflect the user's essence, enabling their legacy to continue during their lifetime and even after their passing.
+Ilive is a comprehensive digital legacy platform leveraging advanced AI (Gemini 2.5/3 & ElevenLabs) to preserve memories, create interactive avatars, and bring stories to life.
 
-## Key Features
+## 🚀 Features
 
-- **Life Documentation**: Record videos, write diaries, and share pivotal life events
-- **AI Training Model**: Create a digital avatar that mirrors your personality and values
-- **Customizable Avatars**: Design avatars that reflect your true self
-- **Privacy Controls**: Control who can view your content
-- **Interactive Legacy**: Loved ones can interact with your AI avatar
-- **Memory Capsules**: Create time-locked messages for future generations
+*   **Digital Persona**: Train an AI model on your personality, history, and values.
+*   **Voice Cloning**: Clone your voice using ElevenLabs for TTS playback.
+*   **Live Interview**: Real-time voice conversations with your AI biographer (Gemini Live API).
+*   **Veo Studio**: Generate cinematic videos of your memories using Google Veo.
+*   **Memory Capsules**: Time-locked messages for loved ones.
+*   **Visual Studio**: Restore or generate images of your past using Imagen 3.
+*   **Journal Maps**: Pin your memories to real-world locations with Google Maps Grounding.
 
-## Run Locally
+## 🛠️ Setup Instructions
 
-**Prerequisites:** Node.js (v18 or later recommended)
+### Prerequisites
+*   Node.js 18+
+*   Google Cloud Project with Gemini API enabled.
+*   (Optional) ElevenLabs Account for voice cloning.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+### Installation
 
-2. Copy the example environment file:
-   ```bash
-   cp .env.example .env.local
-   ```
+1.  **Install Dependencies**
+    ```bash
+    npm install
+    ```
 
-3. Configure your environment variables in `.env.local`:
-   - `GEMINI_API_KEY` - Your Google Gemini API key (required)
-   - `VITE_SUPABASE_URL` - Your Supabase project URL (optional, for cloud storage)
-   - `VITE_SUPABASE_ANON_KEY` - Your Supabase anonymous key (optional)
-   - `VITE_ELEVENLABS_API_KEY` - Your ElevenLabs API key (optional, for voice synthesis)
+2.  **Environment Configuration**
+    Copy the example environment file and add your keys:
+    ```bash
+    cp .env.example .env
+    ```
+    *   `API_KEY`: Your Google Gemini API Key (Required).
+    *   `ELEVENLABS_API_KEY`: Your ElevenLabs API Key (Optional, can be added in UI).
 
-4. Run the app:
-   ```bash
-   npm run dev
-   ```
+3.  **Run Development Server**
+    ```bash
+    npm start
+    ```
+    Access the app at `http://localhost:1234`.
 
-5. Open http://localhost:3000 in your browser
+## ✅ Verification (Happy Path)
 
-## Cloud Storage (Optional)
+1.  **Onboarding**:
+    *   Launch app.
+    *   Complete the 5-question personality quiz.
+    *   Verify you land on the Dashboard with a custom Daily Quote.
 
-The app works with local storage by default. To enable cloud storage with Supabase:
+2.  **Voice Cloning**:
+    *   Go to **Voice Studio**.
+    *   Click **Settings** (Gear Icon) -> Enter ElevenLabs Key.
+    *   Click **Clone Voice**.
+    *   Upload at least one `.mp3` sample.
+    *   Click **Clone**.
+    *   Verify the new voice appears in the "Cloned Voices" list.
 
-1. Create a Supabase project at https://supabase.com
-2. Add your Supabase credentials to `.env.local`
-3. The app will automatically sync data to the cloud when configured
+3.  **Live Interview**:
+    *   Go to **Live Interview**.
+    *   Click **Begin Interview**.
+    *   Speak into the microphone.
+    *   Verify the AI responds with audio and the orb visualizer reacts.
 
-## Technologies
+4.  **Veo Video**:
+    *   Go to **Motion Legacy**.
+    *   Enter a prompt (e.g., "A futuristic city at sunset").
+    *   Click **Generate**.
+    *   **Note**: This requires a paid Google Cloud Project with Veo access. If not available, the app will prompt for key selection.
 
-- React 19 with TypeScript
-- Vite for development and building
-- Google Gemini AI for intelligent features
-- Supabase for optional cloud storage
-- Tailwind CSS for styling
-- Framer Motion for animations
+## 📦 Build for Production
 
-## Security
+```bash
+npm run build
+```
+The output will be in the `dist` folder, ready for deployment to Vercel, Netlify, or any static host.
 
-- Strong privacy controls for user data
-- Data encryption in transit
-- Ethical AI guidelines for avatar usage
+## 🔒 Security Note
+
+*   All personal data (journal entries, family info) is stored in `localStorage` on the user's device.
+*   API Keys entered in the UI are persisted locally and never sent to a backend server (client-side only).
+*   Use the **Data Vault** in Profile to export/backup your data.

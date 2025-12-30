@@ -1,8 +1,9 @@
+
 import React, { useEffect, useState, useRef } from 'react';
 import { Mic, MicOff, Settings, Plus, Upload, Loader2, ArrowLeft } from 'lucide-react';
 import { LiveClient } from '../services/geminiService';
 import { ElevenLabsService } from '../services/elevenLabsService';
-import StorageService from '../services/storageService';
+import StorageService, { PersonaTrainingService, JournalService } from '../services/storageService';
 import { UserProfileData, JournalEntry, ElevenLabsVoice } from '../types';
 
 declare var Toastify: any;
@@ -89,6 +90,7 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
 
     const processExternalTTS = async (textChunk: string) => {
         textBufferRef.current += textChunk;
+        // Split by sentence terminators
         const sentenceRegex = /(.+?[.!?])\s+/;
         let match = textBufferRef.current.match(sentenceRegex);
         while (match) {
@@ -102,6 +104,34 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
             }
             match = textBufferRef.current.match(sentenceRegex);
         }
+    };
+
+    const buildSystemInstruction = () => {
+        if (!userProfile) return "You are a warm, engaging biographer.";
+
+        const trainingData = PersonaTrainingService.getAllResponses();
+        const deepContext = trainingData.length > 0 
+            ? trainingData.map(t => `Q: ${t.question} -> A: ${t.answer}`).join('\n')
+            : "No deep training available.";
+
+        const family = StorageService.Family.getAll().map(f => `${f.name} (${f.relation})`).join(', ');
+        
+        return `
+        SYSTEM: You are the AI Biographer and Digital Twin of ${userProfile.name}.
+        
+        GOAL:
+        Interview the user to extract memories, OR represent the user's persona based on training.
+        
+        CONTEXT:
+        Bio: ${userProfile.bio}
+        Family: ${family}
+        
+        DEEP TRAINING (MIMIC THESE OPINIONS & TONE):
+        ${deepContext}
+        
+        STYLE:
+        Be warm, patient, and deeply curious. If the user is silent, gently prompt for a memory about their childhood or career.
+        `;
     };
 
     const toggleConnection = async () => {
@@ -124,7 +154,7 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
                 const isElevenLabs = voiceProvider === 'elevenlabs' && !!elevenKey;
                 
                 await client.connect({
-                    systemInstruction: `You are a digital archivist for ${userProfile?.name}. Goal: Interview them to preserve their story. Be warm and deep.`,
+                    systemInstruction: buildSystemInstruction(),
                     voiceName: isElevenLabs ? 'Zephyr' : (selectedVoiceId || 'Zephyr'), 
                     suppressPlayback: isElevenLabs, 
                     onTextOutputChunk: isElevenLabs ? processExternalTTS : undefined
@@ -151,7 +181,7 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
         if (sessionTranscriptRef.current.length > 50) {
             StorageService.Journal.add({
                 id: Date.now().toString(),
-                title: `Interview Session: ${new Date().toLocaleTimeString()}`,
+                title: `Live Interview: ${new Date().toLocaleTimeString()}`,
                 content: sessionTranscriptRef.current,
                 date: new Date().toLocaleDateString(),
                 timestamp: Date.now()

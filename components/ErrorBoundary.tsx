@@ -10,11 +10,24 @@ interface ErrorBoundaryState {
   error: Error | null;
 }
 
+/**
+ * Standard React Error Boundary for catching rendering errors in children.
+ * Robust implementation to avoid 'incorrectly extends base class' errors.
+ */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = {
+  // Explicitly typing state for strict class property initialization
+  public state: ErrorBoundaryState = {
     hasError: false,
     error: null,
   };
+
+  // Explicitly declare props to avoid TS error "Property 'props' does not exist on type 'ErrorBoundary'"
+  public props: ErrorBoundaryProps;
+
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+    this.props = props;
+  }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { hasError: true, error };
@@ -25,7 +38,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   render() {
-    if (this.state.hasError) {
+    const { hasError, error } = this.state;
+
+    if (hasError) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-800 p-6 animate-fade-in">
           <div className="bg-white p-8 rounded-3xl shadow-xl max-w-md w-full text-center border border-slate-200">
@@ -37,7 +52,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               We encountered an unexpected error. Our team has been notified.
             </p>
             <div className="bg-slate-50 p-4 rounded-xl text-xs text-left font-mono text-slate-600 mb-6 overflow-auto max-h-32 border border-slate-200 scrollbar-hide">
-                {this.state.error?.message}
+                {error?.message}
             </div>
             <div className="space-y-3">
                 <button

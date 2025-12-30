@@ -1,4 +1,6 @@
+
 import React from 'react';
+import { motion } from 'framer-motion';
 
 interface LogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -14,23 +16,28 @@ const Logo: React.FC<LogoProps> = ({
   className = '' 
 }) => {
   const uniqueId = React.useId();
-  const gradientId = `goldGradient-${uniqueId.replace(/:/g, '')}`;
+  const gradientId = `brandGradient-${uniqueId.replace(/:/g, '')}`;
 
   const dims = {
-    xs: { w: 'w-6', h: 'h-6', text: 'text-xs', core: 'w-3 h-3', stroke: 1 },
-    sm: { w: 'w-8', h: 'h-8', text: 'text-sm', core: 'w-4 h-4', stroke: 1.5 },
-    md: { w: 'w-10', h: 'h-10', text: 'text-xl', core: 'w-5 h-5', stroke: 2 },
-    lg: { w: 'w-16', h: 'h-16', text: 'text-3xl', core: 'w-8 h-8', stroke: 2.5 },
-    xl: { w: 'w-24', h: 'h-24', text: 'text-5xl', core: 'w-12 h-12', stroke: 3 },
-    '2xl': { w: 'w-40', h: 'h-40', text: 'text-7xl', core: 'w-20 h-20', stroke: 4 }
+    xs: { w: 'w-6', h: 'h-6', text: 'text-xs', core: 12, stroke: 1.5 },
+    sm: { w: 'w-8', h: 'h-8', text: 'text-sm', core: 14, stroke: 2 },
+    md: { w: 'w-10', h: 'h-10', text: 'text-xl', core: 18, stroke: 2.5 },
+    lg: { w: 'w-16', h: 'h-16', text: 'text-3xl', core: 24, stroke: 3 },
+    xl: { w: 'w-24', h: 'h-24', text: 'text-5xl', core: 32, stroke: 4 },
+    '2xl': { w: 'w-40', h: 'h-40', text: 'text-7xl', core: 48, stroke: 6 }
   }[size];
 
-  // The geometric symbol
   const Symbol = () => (
-    <div className={`relative flex items-center justify-center ${dims.w} ${dims.h} ${animated && variant !== 'icon' ? 'animate-float' : ''}`}>
-      
-      {/* Glow Effect (Behind) */}
-      <div className={`absolute inset-0 bg-legacy-gold/20 rounded-full blur-xl ${animated ? 'animate-pulse-slow' : ''}`}></div>
+    <div className={`relative flex items-center justify-center ${dims.w} ${dims.h} ${className}`}>
+      {/* Background Glow */}
+      {animated && (
+        <motion.div 
+          initial={{ scale: 0.8, opacity: 0.3 }}
+          animate={{ scale: [0.8, 1.1, 0.8], opacity: [0.3, 0.6, 0.3] }}
+          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute inset-0 bg-legacy-gold/20 rounded-full blur-2xl"
+        />
+      )}
 
       <svg 
         viewBox="0 0 100 100" 
@@ -44,51 +51,70 @@ const Logo: React.FC<LogoProps> = ({
             <stop offset="50%" stopColor="#B4941F" />
             <stop offset="100%" stopColor="#A18420" />
           </linearGradient>
+          
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+            <feMerge>
+              <feMergeNode in="coloredBlur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
         </defs>
 
-        {/* Outer Ring - The Digital Eternity */}
-        <path 
-          d="M50 5 A45 45 0 0 1 95 50" 
-          stroke={`url(#${gradientId})`} 
-          strokeWidth={dims.stroke} 
+        {/* Shimmering Neural Ring */}
+        <motion.circle
+          cx="50"
+          cy="50"
+          r="42"
+          stroke={`url(#${gradientId})`}
+          strokeWidth={dims.stroke}
           strokeLinecap="round"
-          className={`origin-center ${animated ? 'animate-spin-slow' : ''}`}
-          strokeDasharray="10 10"
-        />
-        <path 
-          d="M50 95 A45 45 0 0 1 5 50" 
-          stroke={`url(#${gradientId})`} 
-          strokeWidth={dims.stroke} 
-          strokeLinecap="round"
-          className={`origin-center ${animated ? 'animate-spin-slow' : ''}`}
-          strokeDasharray="10 10"
+          strokeDasharray="1, 15"
+          animate={animated ? { rotate: 360 } : {}}
+          transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
         />
 
-        {/* Inner Ring - The Biological Life (Reverse Spin) */}
-        <circle 
-          cx="50" 
-          cy="50" 
-          r="30" 
-          stroke="currentColor" 
-          strokeWidth={dims.stroke * 0.5} 
-          className={`text-slate-400/50 origin-center ${animated ? 'animate-spin-reverse-slow' : ''}`}
-          strokeDasharray="4 6"
+        {/* Fluid Consciousness Orbs */}
+        <motion.path
+          d="M50 20 C70 20 80 40 80 50 C80 60 70 80 50 80 C30 80 20 60 20 50 C20 40 30 20 50 20"
+          stroke={`url(#${gradientId})`}
+          strokeWidth={dims.stroke * 0.5}
+          strokeOpacity="0.4"
+          animate={animated ? { 
+            d: [
+              "M50 20 C70 20 80 40 80 50 C80 60 70 80 50 80 C30 80 20 60 20 50 C20 40 30 20 50 20",
+              "M50 25 C65 25 75 40 75 50 C75 60 65 75 50 75 C35 75 25 60 25 50 C25 40 35 25 50 25",
+              "M50 20 C70 20 80 40 80 50 C80 60 70 80 50 80 C30 80 20 60 20 50 C20 40 30 20 50 20"
+            ]
+          } : {}}
+          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
         />
 
-        {/* Central Core - The 'I' / Soul */}
-        <circle cx="50" cy="50" r="18" fill={`url(#${gradientId})`} className="shadow-lg" />
+        {/* Central Essence Pulse */}
+        <motion.circle
+          cx="50"
+          cy="50"
+          r={dims.core}
+          fill={`url(#${gradientId})`}
+          animate={animated ? { 
+            scale: [1, 1.05, 1],
+            opacity: [0.9, 1, 0.9]
+          } : {}}
+          transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+          style={{ filter: 'url(#glow)' }}
+        />
+
+        {/* The Signature "i" */}
         <text 
           x="50" 
           y="50" 
           dy=".35em" 
           textAnchor="middle" 
-          className="font-serif font-bold italic fill-white text-[28px]"
+          className="font-serif font-bold italic fill-white"
+          style={{ fontSize: dims.core * 1.4 }}
         >
-          I
+          i
         </text>
-        
-        {/* Shine on Core */}
-        <path d="M50 35 Q60 35 62 45" stroke="white" strokeWidth="1" strokeOpacity="0.6" fill="none" />
       </svg>
     </div>
   );
@@ -103,7 +129,7 @@ const Logo: React.FC<LogoProps> = ({
 
   if (variant === 'icon') {
     return (
-      <div className={`bg-gradient-to-br from-slate-900 to-black rounded-2xl shadow-xl border border-white/10 flex items-center justify-center p-3 ${className}`}>
+      <div className={`flex items-center justify-center ${className}`}>
          <Symbol />
       </div>
     );
@@ -112,11 +138,9 @@ const Logo: React.FC<LogoProps> = ({
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <Symbol />
-      <div className="flex flex-col">
-        <span className={`font-serif font-bold tracking-tight text-foreground leading-none ${dims.text}`}>
-          Ilive
-        </span>
-      </div>
+      <span className={`font-serif font-bold tracking-tight text-foreground leading-none ${dims.text}`}>
+        Ilive
+      </span>
     </div>
   );
 };

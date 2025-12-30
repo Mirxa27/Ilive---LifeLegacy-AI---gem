@@ -16,24 +16,21 @@ const KEYS = {
 
 // --- UTILS ---
 
-// Type-safe value type
-type SanitizableValue = string | number | boolean | null | undefined | SanitizableValue[] | { [key: string]: SanitizableValue };
-
 // Input Sanitization
-const sanitize = <T extends SanitizableValue>(input: T): T => {
+const sanitize = (input: any): any => {
     if (typeof input === 'string') {
         // Basic sanitization to prevent XSS (escapes HTML tags)
-        return input.replace(/[<>]/g, '') as T;
+        return input.replace(/[<>]/g, '');
     }
     if (Array.isArray(input)) {
-        return input.map(i => sanitize(i)) as T;
+        return input.map(i => sanitize(i));
     }
     if (typeof input === 'object' && input !== null) {
-        const result: Record<string, SanitizableValue> = {};
+        const result: any = {};
         for (const key in input) {
-            result[key] = sanitize((input as Record<string, SanitizableValue>)[key]);
+            result[key] = sanitize(input[key]);
         }
-        return result as T;
+        return result;
     }
     return input;
 };

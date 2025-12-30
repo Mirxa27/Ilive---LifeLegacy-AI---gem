@@ -1,6 +1,6 @@
 {
-  "name": "Ilive - LifeLegacy AI",
-  "description": "A comprehensive digital legacy platform leveraging advanced AI to preserve memories, create interactive avatars, and bring stories to life.",
+  "name": "Ilive - LifeLegacy",
+  "description": "A comprehensive digital legacy platform leveraging advanced simulation to preserve memories, create interactive avatars, and bring stories to life.",
   "requestFramePermissions": [
     "camera",
     "microphone",
