@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Map, Search, MapPin, Navigation, Trash, Map as MapIcon, Loader2 } from 'lucide-react';
+import { Map, Search, MapPin, Navigation, Trash, Map as MapIcon, Loader2, Globe } from 'lucide-react';
 import { findPlaces } from '../services/geminiService';
 import StorageService from '../services/storageService';
 import { JournalEntry } from '../types';
@@ -76,24 +76,24 @@ const JournalMaps: React.FC = () => {
     }
 
     return (
-        <div className="max-w-6xl mx-auto pb-12">
+        <div className="max-w-6xl mx-auto pb-12 animate-fade-in">
              <header className="mb-10 flex flex-col md:flex-row justify-between items-start gap-6">
                 <div>
-                    <h2 className="text-4xl font-bold text-slate-900 font-serif flex items-center gap-3">
-                         <div className="bg-emerald-100 p-2 rounded-xl text-emerald-600">
+                    <h2 className="text-4xl font-bold text-foreground font-serif flex items-center gap-3">
+                         <div className="bg-emerald-100 dark:bg-emerald-900/30 p-2 rounded-xl text-emerald-600 dark:text-emerald-400">
                              <MapIcon className="w-8 h-8" />
                         </div>
                         Life Map
                     </h2>
-                    <p className="text-slate-500 mt-2 text-lg font-light">Pin your memories to the places where they happened.</p>
+                    <p className="text-muted-foreground mt-2 text-lg font-light">Pin your memories to the places where they happened.</p>
                 </div>
             </header>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Search Column */}
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white p-6 rounded-3xl shadow-card border border-slate-100">
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-4 tracking-widest">Find a location</label>
+                    <div className="bg-card p-8 rounded-[2.5rem] shadow-soft border border-border">
+                        <label className="block text-xs font-bold text-muted-foreground uppercase mb-4 tracking-widest">Find a location</label>
                         <div className="flex gap-3">
                             <input 
                                 type="text" 
@@ -101,22 +101,22 @@ const JournalMaps: React.FC = () => {
                                 onChange={(e) => setQuery(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                                 placeholder="e.g., The best pizza place in Brooklyn near the bridge..."
-                                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:bg-white focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all placeholder:text-slate-400"
+                                className="flex-1 bg-muted/30 border border-border rounded-2xl px-6 py-4 focus:bg-background focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all placeholder:text-muted-foreground text-foreground text-lg"
                             />
                             <button 
                                 onClick={handleSearch}
                                 disabled={loading || !query}
-                                className="bg-slate-900 hover:bg-slate-800 text-white px-6 rounded-xl font-bold transition-all shadow-lg shadow-slate-900/20 disabled:opacity-50 hover:-translate-y-0.5 active:scale-95"
+                                className="bg-primary hover:bg-primary/90 text-primary-foreground w-16 rounded-2xl font-bold transition-all shadow-lg flex items-center justify-center disabled:opacity-50 active:scale-95"
                             >
-                                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
+                                {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Search className="w-6 h-6" />}
                             </button>
                         </div>
                     </div>
 
                     {result && (
-                        <div className="bg-white p-8 rounded-3xl shadow-card border border-slate-100 animate-slide-up space-y-6">
+                        <div className="bg-card p-8 rounded-[2.5rem] shadow-card border border-border animate-slide-up space-y-6">
                             {/* Visual Map Embed */}
-                            <div className="rounded-2xl overflow-hidden shadow-inner border border-slate-200 h-80 w-full relative bg-slate-100">
+                            <div className="rounded-3xl overflow-hidden shadow-inner border border-border h-80 w-full relative bg-muted">
                                 <iframe 
                                     width="100%" 
                                     height="100%" 
@@ -125,20 +125,20 @@ const JournalMaps: React.FC = () => {
                                     allowFullScreen 
                                     src={`https://maps.google.com/maps?q=${encodeURIComponent(getMapLocation())}&t=&z=13&ie=UTF8&iwloc=&output=embed`}
                                 ></iframe>
-                                <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm border border-slate-200 text-slate-600">
-                                    Google Maps
+                                <div className="absolute top-4 right-4 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm border border-border text-foreground flex items-center gap-1.5">
+                                    <Globe className="w-3 h-3" /> Google Maps
                                 </div>
                             </div>
 
                             <div>
-                                <h3 className="text-xl font-bold text-slate-900 mb-4 font-serif">Place Memory</h3>
-                                <div className="prose prose-slate max-w-none text-slate-600 leading-relaxed bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                                <h3 className="text-2xl font-bold text-foreground mb-4 font-serif">Place Memory</h3>
+                                <div className="prose prose-slate dark:prose-invert max-w-none text-muted-foreground leading-relaxed bg-muted/30 p-6 rounded-3xl border border-border font-serif text-lg">
                                     <p>{result.text}</p>
                                 </div>
                                 
                                 {result.urls.length > 0 && (
                                     <div className="mt-6">
-                                        <h4 className="text-xs font-bold text-slate-400 uppercase mb-3 tracking-widest">Identified Locations</h4>
+                                        <h4 className="text-xs font-bold text-muted-foreground uppercase mb-3 tracking-widest">Identified Locations</h4>
                                         <div className="flex flex-wrap gap-2">
                                             {result.urls.map((url, i) => (
                                                 <a 
@@ -146,9 +146,9 @@ const JournalMaps: React.FC = () => {
                                                     href={url.uri} 
                                                     target="_blank" 
                                                     rel="noopener noreferrer"
-                                                    className="flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-emerald-100 transition-colors border border-emerald-100"
+                                                    className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors border border-emerald-100 dark:border-emerald-800"
                                                 >
-                                                    <MapPin className="w-3.5 h-3.5" />
+                                                    <MapPin className="w-4 h-4" />
                                                     {url.title}
                                                 </a>
                                             ))}
@@ -156,16 +156,16 @@ const JournalMaps: React.FC = () => {
                                     </div>
                                 )}
 
-                                <div className="mt-8 pt-6 border-t border-slate-100 flex justify-end gap-3">
+                                <div className="mt-8 pt-6 border-t border-border flex justify-end gap-3">
                                     <button 
                                         onClick={() => setResult(null)}
-                                        className="px-6 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-50 transition-colors"
+                                        className="px-8 py-4 rounded-2xl font-bold text-muted-foreground hover:bg-muted transition-colors"
                                     >
                                         Discard
                                     </button>
                                     <button 
                                         onClick={saveEntry}
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-emerald-200 transition-all hover:-translate-y-0.5 active:scale-95"
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-10 py-4 rounded-2xl font-bold shadow-lg shadow-emerald-900/20 transition-all hover:-translate-y-0.5 active:scale-95"
                                     >
                                         Save Memory
                                     </button>
@@ -177,31 +177,31 @@ const JournalMaps: React.FC = () => {
 
                 {/* List Column */}
                 <div className="space-y-6">
-                    <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100 h-full">
-                        <h3 className="font-bold text-slate-900 mb-6 flex items-center gap-2">
+                    <div className="bg-muted/10 p-6 rounded-[2.5rem] border border-border h-full min-h-[600px]">
+                        <h3 className="font-bold text-foreground mb-6 flex items-center gap-2 px-2">
                             <MapPin className="w-5 h-5 text-emerald-600" />
                             Saved Places
                         </h3>
                         {entries.length === 0 ? (
-                            <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl">
-                                <Map className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                                <p className="text-slate-400 text-sm font-medium">No places saved yet.</p>
+                            <div className="text-center py-20 border-2 border-dashed border-border rounded-3xl opacity-60">
+                                <Map className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                                <p className="text-muted-foreground text-sm font-bold uppercase tracking-wider">No places saved</p>
                             </div>
                         ) : (
                             <div className="space-y-4">
                             {entries.map(entry => (
-                                <div key={entry.id} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 group relative hover:border-emerald-200 hover:shadow-md transition-all">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 px-2 py-1 rounded-md">{entry.date}</span>
-                                        <button onClick={() => deleteEntry(entry.id)} className="text-slate-300 hover:text-red-500 p-1.5 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100">
+                                <div key={entry.id} className="bg-card p-6 rounded-3xl shadow-sm border border-border group relative hover:border-emerald-500/30 hover:shadow-md transition-all">
+                                    <div className="flex justify-between items-start mb-3">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/5 px-2 py-1 rounded-md">{entry.date}</span>
+                                        <button onClick={() => deleteEntry(entry.id)} className="text-muted-foreground hover:text-red-500 p-2 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-full transition-all opacity-0 group-hover:opacity-100">
                                             <Trash className="w-4 h-4" />
                                         </button>
                                     </div>
-                                    <h4 className="font-bold text-slate-800 mb-2 line-clamp-1 font-serif text-lg">{entry.title}</h4>
-                                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">{entry.content}</p>
+                                    <h4 className="font-bold text-foreground mb-2 line-clamp-1 font-serif text-lg">{entry.title}</h4>
+                                    <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed mb-4">{entry.content}</p>
                                     {entry.groundingLinks && entry.groundingLinks.length > 0 && (
-                                        <div className="pt-3 border-t border-slate-50">
-                                            <a href={entry.groundingLinks[0].uri} target="_blank" className="text-xs text-emerald-600 flex items-center gap-1.5 hover:underline font-bold">
+                                        <div className="pt-3 border-t border-border">
+                                            <a href={entry.groundingLinks[0].uri} target="_blank" className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 hover:underline font-bold">
                                                 <Navigation className="w-3 h-3" />
                                                 {entry.groundingLinks[0].title}
                                             </a>

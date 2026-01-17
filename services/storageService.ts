@@ -1,5 +1,5 @@
 
-import { UserProfileData, Capsule, JournalEntry, FeedItem, FamilyMember, LegacySettings, TrainingResponse } from '../types';
+import { UserProfileData, Capsule, JournalEntry, FeedItem, FamilyMember, LegacySettings, TrainingResponse, SoulMetrics, JournalMedia } from '../types';
 
 // Storage Keys
 const KEYS = {
@@ -11,64 +11,86 @@ const KEYS = {
   ELEVENLABS_KEY: 'ilive_elevenlabs_key',
   FAMILY: 'ilive_family_members',
   LEGACY_SETTINGS: 'ilive_legacy_settings',
-  TRAINING_DATA: 'ilive_persona_training'
+  TRAINING_DATA: 'ilive_persona_training',
+  APP_LOGO: 'ilive_app_logo_ai',
+  SOCIAL_HISTORY: 'ilive_social_history'
 };
+
+// --- IndexedDB Wrapper for Heavy Media ---
+class BlobStore {
+    private dbName = 'IliveMediaVault';
+    private storeName = 'media_blobs';
+    private dbPromise: Promise<IDBDatabase>;
+
+    constructor() {
+        this.dbPromise = new Promise((resolve, reject) => {
+            if (typeof window === 'undefined' || !window.indexedDB) {
+                // Fallback or reject if IDB not available (e.g. server-side rendering context, though unlikely here)
+                return; 
+            }
+            const request = indexedDB.open(this.dbName, 1);
+            request.onupgradeneeded = (event) => {
+                const db = (event.target as IDBOpenDBRequest).result;
+                if (!db.objectStoreNames.contains(this.storeName)) {
+                    db.createObjectStore(this.storeName);
+                }
+            };
+            request.onsuccess = (event) => resolve((event.target as IDBOpenDBRequest).result);
+            request.onerror = (event) => reject((event.target as IDBOpenDBRequest).error);
+        });
+    }
+
+    async save(id: string, blob: Blob | string): Promise<void> {
+        try {
+            const db = await this.dbPromise;
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readwrite');
+                const store = tx.objectStore(this.storeName);
+                const request = store.put(blob, id);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        } catch (e) {
+            console.error("IDB Save Error", e);
+        }
+    }
+
+    async get(id: string): Promise<Blob | string | undefined> {
+        try {
+            const db = await this.dbPromise;
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readonly');
+                const store = tx.objectStore(this.storeName);
+                const request = store.get(id);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        } catch (e) {
+            console.error("IDB Get Error", e);
+            return undefined;
+        }
+    }
+
+    async delete(id: string): Promise<void> {
+        try {
+            const db = await this.dbPromise;
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readwrite');
+                const store = tx.objectStore(this.storeName);
+                const request = store.delete(id);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        } catch (e) {
+            console.error("IDB Delete Error", e);
+        }
+    }
+}
+
+export const mediaStore = new BlobStore();
 
 // --- UTILS ---
 
-// Input Sanitization
-const sanitize = (input: any): any => {
-    if (typeof input === 'string') {
-        // Basic sanitization to prevent XSS (escapes HTML tags)
-        return input.replace(/[<>]/g, '');
-    }
-    if (Array.isArray(input)) {
-        return input.map(i => sanitize(i));
-    }
-    if (typeof input === 'object' && input !== null) {
-        const result: any = {};
-        for (const key in input) {
-            result[key] = sanitize(input[key]);
-        }
-        return result;
-    }
-    return input;
-};
-
-// Image Compression (Prevents QuotaExceededError)
-export const compressImage = (base64Str: string, maxWidth = 800, quality = 0.7): Promise<string> => {
-  return new Promise((resolve) => {
-    if (!base64Str || !base64Str.startsWith('data:image')) {
-        resolve(base64Str);
-        return;
-    }
-    const img = new Image();
-    img.src = base64Str;
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      let width = img.width;
-      let height = img.height;
-
-      if (width > maxWidth) {
-        height = (maxWidth / width) * height;
-        width = maxWidth;
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-      } else {
-          resolve(base64Str);
-      }
-    };
-    img.onerror = () => resolve(base64Str); // Fail safe
-  });
-};
-
-// Generic Storage Helper with Error Handling
 const storage = {
   get: <T>(key: string, defaultValue: T): T => {
     try {
@@ -81,364 +103,293 @@ const storage = {
   },
   set: <T>(key: string, value: T): boolean => {
     try {
-      const sanitizedValue = sanitize(value);
-      localStorage.setItem(key, JSON.stringify(sanitizedValue));
+      localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch (e) {
-      console.error(`Error saving ${key} to storage`, e);
-      if (e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
-           // Dispatch event for UI handling
+      if (e instanceof DOMException && (e.name === 'QuotaExceededError')) {
            window.dispatchEvent(new CustomEvent('storage-quota-exceeded'));
-           if (typeof (window as any).Toastify !== 'undefined') {
-                (window as any).Toastify({ 
-                    text: "Storage Full! Please delete some items or export a backup.", 
-                    style: { background: "#ef4444" },
-                    duration: 5000 
-                }).showToast();
-           }
       }
       return false;
     }
   },
-  remove: (key: string) => {
-    try {
-      localStorage.removeItem(key);
-    } catch (e) {
-      console.error(`Error removing ${key}`, e);
+  remove: (key: string) => localStorage.removeItem(key)
+};
+
+// --- Growth Logic: Fidelity Calculation ---
+export const FidelityService = {
+    calculateFidelity: (): number => {
+        const training = storage.get<TrainingResponse[]>(KEYS.TRAINING_DATA, []).length;
+        const journal = storage.get<JournalEntry[]>(KEYS.JOURNAL, []).length;
+        const family = storage.get<FamilyMember[]>(KEYS.FAMILY, []).length;
+        const profile = storage.get<UserProfileData | null>(KEYS.PROFILE, null);
+        
+        // Weights: Training (50%), Journal (30%), Family (10%), Profile Completion (10%)
+        const tScore = Math.min((training / 12) * 50, 50);
+        const jScore = Math.min((journal / 20) * 30, 30);
+        const fScore = Math.min((family / 5) * 10, 10);
+        const pScore = profile?.avatar && profile?.bio ? 10 : 5;
+        
+        return Math.round(tScore + jScore + fScore + pScore);
+    },
+    getSoulMetrics: (): SoulMetrics => {
+        const responses = storage.get<TrainingResponse[]>(KEYS.TRAINING_DATA, []);
+        const journal = storage.get<JournalEntry[]>(KEYS.JOURNAL, []);
+        
+        return {
+            cognitiveFidelity: Math.min((responses.filter(r => ['cognitive', 'narrative'].includes(r.phaseId)).length / 4) * 100, 100),
+            emotionalResonance: Math.min((responses.filter(r => ['emotional', 'relational'].includes(r.phaseId)).length / 4) * 100, 100),
+            linguisticAccuracy: Math.min((responses.filter(r => r.phaseId === 'linguistic').length / 3) * 100, 100),
+            historicalDepth: Math.min((journal.length / 15) * 100, 100)
+        };
     }
-  }
+};
+
+// --- App Identity Service ---
+export const AppIdentityService = {
+  getLogo: (): string | null => storage.get<string | null>(KEYS.APP_LOGO, null),
+  saveLogo: (logoBase64: string): boolean => storage.set(KEYS.APP_LOGO, logoBase64)
 };
 
 // --- Auth Services ---
 export const AuthService = {
-  isAuthenticated: (): boolean => {
-    return !!localStorage.getItem(KEYS.AUTH_TOKEN);
-  },
+  isAuthenticated: (): boolean => !!localStorage.getItem(KEYS.AUTH_TOKEN),
   login: (name: string, email: string): boolean => {
     storage.set(KEYS.AUTH_TOKEN, { email, timestamp: Date.now() });
-    
     const currentProfile = ProfileService.getProfile();
-    if (currentProfile.name === 'Legacy User' && !currentProfile.email) {
-       ProfileService.saveProfile({
-           ...currentProfile,
-           name,
-           email
-       });
-    }
+    ProfileService.saveProfile({ ...currentProfile, name, email });
     return true;
   },
-  logout: () => {
-    storage.remove(KEYS.AUTH_TOKEN);
-  }
+  logout: () => storage.remove(KEYS.AUTH_TOKEN)
 };
 
 // --- App State Services ---
 export const AppStateService = {
-  isOnboarded: (): boolean => {
-    return storage.get<boolean>(KEYS.ONBOARDED, false);
-  },
-  completeOnboarding: (): boolean => {
-    return storage.set(KEYS.ONBOARDED, true);
-  }
+  isOnboarded: (): boolean => storage.get<boolean>(KEYS.ONBOARDED, false),
+  completeOnboarding: (): boolean => storage.set(KEYS.ONBOARDED, true)
 };
 
 // --- Profile Services ---
 export const ProfileService = {
-  getProfile: (): UserProfileData => {
-    return storage.get<UserProfileData>(KEYS.PROFILE, {
-      name: 'Legacy User',
-      bio: 'Preserving my story for the future.',
-      email: ''
-    });
-  },
-  saveProfile: (profile: UserProfileData): boolean => {
-    // Compress avatar if present and large
-    if (profile.avatar && profile.avatar.length > 500000) { // 500KB check
-         compressImage(profile.avatar).then(compressed => {
-             const optimizedProfile = { ...profile, avatar: compressed };
-             storage.set(KEYS.PROFILE, optimizedProfile);
-         });
-         return true; // Optimistic return
-    }
-    return storage.set(KEYS.PROFILE, profile);
-  }
+  getProfile: (): UserProfileData => storage.get<UserProfileData>(KEYS.PROFILE, { name: 'Legacy User', bio: 'Preserving my story.', email: '' }),
+  saveProfile: (profile: UserProfileData): boolean => storage.set(KEYS.PROFILE, profile)
 };
 
 // --- Family Services ---
 export const FamilyService = {
-  getAll: (): FamilyMember[] => {
-    return storage.get<FamilyMember[]>(KEYS.FAMILY, []);
-  },
-  add: (member: FamilyMember): boolean => {
-    const list = FamilyService.getAll();
-    return storage.set(KEYS.FAMILY, [member, ...list]);
-  },
-  remove: (id: string): boolean => {
-    const list = FamilyService.getAll();
-    return storage.set(KEYS.FAMILY, list.filter(m => m.id !== id));
-  }
+  getAll: (): FamilyMember[] => storage.get<FamilyMember[]>(KEYS.FAMILY, []),
+  add: (member: FamilyMember): boolean => storage.set(KEYS.FAMILY, [member, ...FamilyService.getAll()]),
+  remove: (id: string): boolean => storage.set(KEYS.FAMILY, FamilyService.getAll().filter(m => m.id !== id))
 };
 
 // --- Persona Training Services ---
 export const PersonaTrainingService = {
-    getAllResponses: (): TrainingResponse[] => {
-        return storage.get<TrainingResponse[]>(KEYS.TRAINING_DATA, []);
-    },
+    getAllResponses: (): TrainingResponse[] => storage.get<TrainingResponse[]>(KEYS.TRAINING_DATA, []),
     saveResponse: (response: TrainingResponse): boolean => {
         const responses = PersonaTrainingService.getAllResponses();
-        // Remove existing response for this prompt if exists (overwrite)
         const filtered = responses.filter(r => r.promptId !== response.promptId);
-        return storage.set(KEYS.TRAINING_DATA, [...filtered, response]);
-    },
-    getProgress: () => {
-        const responses = PersonaTrainingService.getAllResponses();
-        return responses.length;
+        const success = storage.set(KEYS.TRAINING_DATA, [...filtered, response]);
+        window.dispatchEvent(new CustomEvent('fidelity-update'));
+        return success;
     }
 };
 
 // --- Legacy Services ---
 export const LegacyService = {
-  getSettings: (): LegacySettings => {
-    return storage.get<LegacySettings>(KEYS.LEGACY_SETTINGS, {
-      executorEmail: '',
-      activationDate: '',
-      isEnabled: false
-    });
-  },
-  saveSettings: (settings: LegacySettings): boolean => {
-    return storage.set(KEYS.LEGACY_SETTINGS, settings);
-  }
+  getSettings: (): LegacySettings => storage.get<LegacySettings>(KEYS.LEGACY_SETTINGS, { executorEmail: '', activationDate: '', isEnabled: false }),
+  saveSettings: (settings: LegacySettings): boolean => storage.set(KEYS.LEGACY_SETTINGS, settings)
 };
 
 // --- Capsule Services ---
 export const CapsuleService = {
-  getAll: (): Capsule[] => {
-    return storage.get<Capsule[]>(KEYS.CAPSULES, []);
-  },
-  add: (capsule: Capsule): boolean => {
-    const capsules = CapsuleService.getAll();
-    return storage.set(KEYS.CAPSULES, [capsule, ...capsules]);
-  },
-  delete: (id: string): boolean => {
-    const capsules = CapsuleService.getAll();
-    const updated = capsules.filter(c => c.id !== id);
-    return storage.set(KEYS.CAPSULES, updated);
-  }
+  getAll: (): Capsule[] => storage.get<Capsule[]>(KEYS.CAPSULES, []),
+  add: (capsule: Capsule): boolean => storage.set(KEYS.CAPSULES, [capsule, ...CapsuleService.getAll()]),
+  delete: (id: string): boolean => storage.set(KEYS.CAPSULES, CapsuleService.getAll().filter(c => c.id !== id))
 };
 
 // --- Journal Services ---
 export const JournalService = {
-  getAll: (): JournalEntry[] => {
-    return storage.get<JournalEntry[]>(KEYS.JOURNAL, []);
-  },
-  add: (entry: JournalEntry): boolean => {
-    // Handle Compression for Media Images
-    if (entry.media && entry.media.type === 'image' && entry.media.source.length > 500000) {
-        compressImage(entry.media.source).then(compressed => {
-            const optimizedEntry = { 
-                ...entry, 
-                media: { ...entry.media!, source: compressed } 
-            };
-            const entries = JournalService.getAll();
-            storage.set(KEYS.JOURNAL, [optimizedEntry, ...entries]);
-        });
-        return true; // Optimistic return
+  getAll: (): JournalEntry[] => storage.get<JournalEntry[]>(KEYS.JOURNAL, []),
+  
+  // Updated to handle Media separation
+  add: async (entry: JournalEntry): Promise<boolean> => {
+    // If entry has heavy media, strip it from LocalStorage payload and save to IDB
+    if (entry.media && entry.media.source && entry.media.source.length > 5000) {
+        const mediaId = `media_${entry.id}`;
+        await mediaStore.save(mediaId, entry.media.source);
+        entry.media.source = `IDB::${mediaId}`; // Reference pointer
     }
-
-    const entries = JournalService.getAll();
-    return storage.set(KEYS.JOURNAL, [entry, ...entries]);
+    const success = storage.set(KEYS.JOURNAL, [entry, ...JournalService.getAll()]);
+    window.dispatchEvent(new CustomEvent('fidelity-update'));
+    return success;
   },
-  delete: (id: string): boolean => {
-    const entries = JournalService.getAll();
-    const updated = entries.filter(e => e.id !== id);
-    return storage.set(KEYS.JOURNAL, updated);
+  
+  delete: async (id: string): Promise<boolean> => {
+    const entry = JournalService.getAll().find(e => e.id === id);
+    if (entry?.media?.source?.startsWith('IDB::')) {
+        const mediaId = entry.media.source.split('::')[1];
+        await mediaStore.delete(mediaId);
+    }
+    return storage.set(KEYS.JOURNAL, JournalService.getAll().filter(e => e.id !== id));
+  },
+
+  // Helper to rehydrate media
+  hydrateMedia: async (entry: JournalEntry): Promise<JournalEntry> => {
+      if (entry.media && entry.media.source.startsWith('IDB::')) {
+          const mediaId = entry.media.source.split('::')[1];
+          const blobOrString = await mediaStore.get(mediaId);
+          if (blobOrString) {
+              return { 
+                  ...entry, 
+                  media: { 
+                      ...entry.media, 
+                      source: blobOrString as string 
+                  } 
+              };
+          }
+      }
+      return entry;
   }
 };
 
 // --- Integration Services ---
 export const IntegrationService = {
-    getElevenLabsKey: (): string => {
-        return storage.get<string>(KEYS.ELEVENLABS_KEY, '');
-    },
-    saveElevenLabsKey: (key: string): boolean => {
-        return storage.set(KEYS.ELEVENLABS_KEY, key);
-    }
+    getElevenLabsKey: (): string => storage.get<string>(KEYS.ELEVENLABS_KEY, ''),
+    saveElevenLabsKey: (key: string): boolean => storage.set(KEYS.ELEVENLABS_KEY, key)
 };
 
 // --- Feed Services ---
 export const FeedService = {
   getFeed: (): FeedItem[] => {
-    try {
-        const journalEntries = JournalService.getAll().map(entry => ({
-            id: `journal-${entry.id}`,
-            type: 'journal' as const,
-            title: entry.title,
-            subtitle: new Date(entry.date).toLocaleDateString(),
-            date: entry.timestamp || new Date(entry.date).getTime(),
-            content: entry.content
-        }));
+    const journalEntries = JournalService.getAll().map(entry => ({
+        id: `journal-${entry.id}`,
+        type: 'journal' as const,
+        title: entry.title,
+        subtitle: new Date(entry.date).toLocaleDateString(),
+        date: entry.timestamp || new Date(entry.date).getTime(),
+        content: entry.content
+    }));
+    const capsules = CapsuleService.getAll().map(capsule => ({
+        id: `capsule-${capsule.id}`,
+        type: 'capsule' as const,
+        title: capsule.title,
+        subtitle: `Unlock: ${new Date(capsule.unlockDate).toLocaleDateString()}`,
+        date: capsule.created,
+        content: capsule.message
+    }));
+    const social = storage.get<any[]>(KEYS.SOCIAL_HISTORY, []).map((s) => ({
+        id: `social-${s.id}`,
+        type: 'system' as const,
+        title: `Posted to ${s.platform}`,
+        subtitle: new Date(s.timestamp).toLocaleTimeString(),
+        date: s.timestamp,
+        content: s.content,
+        icon: 'share'
+    }));
 
-        const capsules = CapsuleService.getAll().map(capsule => ({
-            id: `capsule-${capsule.id}`,
-            type: 'capsule' as const,
-            title: capsule.title,
-            subtitle: `Unlock: ${new Date(capsule.unlockDate).toLocaleDateString()}`,
-            date: capsule.created,
-            content: capsule.message
-        }));
-
-        // Combine and sort by date descending
-        const feed: FeedItem[] = [...journalEntries, ...capsules].sort((a, b) => b.date - a.date);
-        return feed;
-    } catch (e) {
-        console.error("Error generating feed", e);
-        return [];
-    }
+    return [...journalEntries, ...capsules, ...social].sort((a, b) => b.date - a.date);
+  },
+  addSocialItem: (item: any) => {
+      const history = storage.get<any[]>(KEYS.SOCIAL_HISTORY, []);
+      storage.set(KEYS.SOCIAL_HISTORY, [item, ...history]);
   }
 };
 
-// --- Backup & Export Service ---
+// --- Backup Services ---
 export const BackupService = {
-    exportData: () => {
-        const data = {
-            profile: ProfileService.getProfile(),
-            journal: JournalService.getAll(),
-            capsules: CapsuleService.getAll(),
-            family: FamilyService.getAll(),
-            training: PersonaTrainingService.getAllResponses(),
-            settings: LegacyService.getSettings(),
-            version: '1.0',
-            timestamp: new Date().toISOString()
-        };
+    exportData: async () => {
+        const data: Record<string, any> = {};
+        Object.entries(KEYS).forEach(([key, storageKey]) => {
+             data[key] = storage.get(storageKey, null);
+        });
+        
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `ilive-backup-${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `ilive_archive_${new Date().toISOString().split('T')[0]}.json`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
     },
-    
-    importData: async (file: File): Promise<boolean> => {
-        return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                try {
-                    const data = JSON.parse(e.target?.result as string);
-                    if (data.profile) storage.set(KEYS.PROFILE, data.profile);
-                    if (data.journal) storage.set(KEYS.JOURNAL, data.journal);
-                    if (data.capsules) storage.set(KEYS.CAPSULES, data.capsules);
-                    if (data.family) storage.set(KEYS.FAMILY, data.family);
-                    if (data.training) storage.set(KEYS.TRAINING_DATA, data.training);
-                    if (data.settings) storage.set(KEYS.LEGACY_SETTINGS, data.settings);
-                    
-                    // Mark as onboarded if imported data exists
-                    if (data.profile) storage.set(KEYS.ONBOARDED, true);
-                    
-                    resolve(true);
-                } catch (err) {
-                    console.error("Import failed", err);
-                    resolve(false);
-                }
-            };
-            reader.readAsText(file);
-        });
-    },
-
-    generateLegacyPacket: () => {
+    generateLegacyPacket: async () => {
         const profile = ProfileService.getProfile();
-        const journal = JournalService.getAll();
         const family = FamilyService.getAll();
-        const capsules = CapsuleService.getAll();
-        const training = PersonaTrainingService.getAllResponses();
-
-        const html = `
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Legacy of ${profile.name}</title>
-                <style>
-                    body { font-family: 'Georgia', serif; line-height: 1.8; color: #333; max-width: 800px; margin: 0 auto; padding: 40px; background: #fdfbf7; }
-                    h1, h2, h3 { color: #1e293b; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 40px; font-family: 'Playfair Display', serif; }
-                    h1 { font-size: 3em; text-align: center; border: none; margin-bottom: 10px; }
-                    .subtitle { text-align: center; color: #64748b; font-style: italic; margin-bottom: 50px; }
-                    .section { margin-bottom: 50px; background: white; padding: 30px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border-radius: 8px; }
-                    .entry { margin-bottom: 30px; border-left: 4px solid #d4af37; padding-left: 20px; }
-                    .meta { color: #94a3b8; font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-                    .family-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
-                    .family-member { background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; }
-                    img.avatar { width: 150px; height: 150px; border-radius: 50%; display: block; margin: 0 auto 20px; object-fit: cover; border: 4px solid #d4af37; }
-                </style>
-            </head>
-            <body>
-                ${profile.avatar ? `<img src="${profile.avatar}" class="avatar" alt="${profile.name}" />` : ''}
-                <h1>${profile.name}</h1>
-                <p class="subtitle">"The stories we leave behind are the bridges to the future."</p>
-                
-                <div class="section">
-                    <h2>About Me</h2>
-                    <p><strong>Bio:</strong> ${profile.bio}</p>
-                    ${profile.email ? `<p><strong>Contact:</strong> ${profile.email}</p>` : ''}
-                    ${profile.personality ? `<p><strong>Archetype:</strong> ${profile.personality.archetype}</p>` : ''}
-                </div>
-
-                <div class="section">
-                    <h2>Persona Training</h2>
-                    ${training.length > 0 ? training.map(t => `
-                        <div class="entry" style="border-left-color: #0ea5e9;">
-                            <h3>${t.question}</h3>
-                            <p>${t.answer}</p>
-                        </div>
-                    `).join('') : '<p>No training data recorded.</p>'}
-                </div>
-
-                <div class="section">
-                    <h2>Family Circle</h2>
-                    <div class="family-grid">
-                        ${family.map(m => `
-                            <div class="family-member">
-                                <strong>${m.name}</strong><br/>
-                                <span style="color:#64748b; font-size:0.9em">${m.relation}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-
-                <div class="section">
-                    <h2>Journal Entries</h2>
-                    ${journal.length > 0 ? journal.map(j => `
-                        <div class="entry">
-                            <h3>${j.title}</h3>
-                            <div class="meta">${j.date}</div>
-                            <p>${j.content}</p>
-                            ${j.media && j.media.type === 'image' ? `<img src="${j.media.source}" style="max-width:100%; border-radius:8px; margin-top:10px;" />` : ''}
-                        </div>
-                    `).join('') : '<p>No journal entries recorded.</p>'}
-                </div>
-                
-                <div class="section">
-                    <h2>Time Capsules</h2>
-                    ${capsules.length > 0 ? capsules.map(c => `
-                        <div class="entry" style="border-left-color: #ec4899;">
-                            <h3>${c.title}</h3>
-                            <div class="meta">Unlock Date: ${c.unlockDate} | To: ${c.recipients || 'Anyone'}</div>
-                            <p>${c.message}</p>
-                        </div>
-                    `).join('') : '<p>No time capsules sealed.</p>'}
-                </div>
-                
-                <div style="text-align: center; margin-top: 60px; color: #cbd5e1; font-size: 0.8em;">
-                    Generated by Ilive Legacy AI • ${new Date().toLocaleDateString()}
-                </div>
-            </body>
-            </html>
-        `;
+        const journal = JournalService.getAll();
+        const settings = LegacyService.getSettings();
         
-        const blob = new Blob([html], { type: 'text/html' });
+        const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Legacy Packet - ${profile.name}</title>
+            <style>
+                body { font-family: 'Georgia', serif; line-height: 1.6; color: #1a202c; max-width: 800px; margin: 40px auto; padding: 20px; }
+                h1 { border-bottom: 2px solid #d4af37; padding-bottom: 10px; color: #1a202c; font-size: 32px; }
+                h2 { color: #d4af37; margin-top: 40px; font-size: 24px; text-transform: uppercase; letter-spacing: 2px; }
+                .section { margin-bottom: 40px; }
+                .meta { color: #718096; font-size: 14px; margin-bottom: 20px; }
+                .entry { background: #f7fafc; padding: 20px; border-left: 4px solid #d4af37; margin-bottom: 20px; border-radius: 4px; }
+                .entry-date { font-weight: bold; color: #4a5568; font-size: 12px; text-transform: uppercase; margin-bottom: 8px; display: block; }
+                .family-member { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+                .avatar { width: 40px; height: 40px; border-radius: 50%; background: #e2e8f0; }
+                .manifesto { font-style: italic; font-size: 18px; line-height: 1.8; color: #2d3748; padding: 30px; background: #fffaf0; border: 1px solid #fae6b1; border-radius: 8px; }
+                .footer { text-align: center; margin-top: 80px; color: #a0aec0; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 20px; }
+            </style>
+        </head>
+        <body>
+            <h1>Legacy Packet: ${profile.name}</h1>
+            <div class="meta">Generated via Ilive LifeLegacy AI on ${new Date().toLocaleDateString()}</div>
+            
+            ${profile.bio ? `
+            <div class="section">
+                <h2>Biography</h2>
+                <p>${profile.bio}</p>
+            </div>` : ''}
+
+            ${profile.personality?.soulManifesto ? `
+            <div class="section">
+                <h2>Soul Manifesto</h2>
+                <div class="manifesto">"${profile.personality.soulManifesto}"</div>
+            </div>` : ''}
+
+            <div class="section">
+                <h2>Continuity Plan</h2>
+                <p><strong>Executor:</strong> ${settings.executorEmail || 'Not Designated'}</p>
+                <p><strong>Activation Protocol:</strong> ${settings.activationDate || 'Manual'}</p>
+            </div>
+
+            <div class="section">
+                <h2>Inner Circle</h2>
+                ${family.length > 0 ? family.map(f => `
+                    <div class="family-member">
+                        <div>
+                            <strong>${f.name}</strong><br/>
+                            <span style="color:#718096; font-size: 12px;">${f.relation}</span>
+                        </div>
+                    </div>
+                `).join('') : '<p>No records found.</p>'}
+            </div>
+
+            <div class="section">
+                <h2>Memory Archive</h2>
+                ${journal.length > 0 ? journal.map(j => `
+                    <div class="entry">
+                        <span class="entry-date">${j.date}</span>
+                        <h3>${j.title}</h3>
+                        <p>${j.content}</p>
+                    </div>
+                `).join('') : '<p>The journal is empty.</p>'}
+            </div>
+
+            <div class="footer">
+                Authenticated by Ilive Neural Hash • Local Storage Sovereign
+            </div>
+        </body>
+        </html>
+        `;
+
+        const blob = new Blob([htmlContent], { type: 'text/html' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -461,5 +412,8 @@ export default {
   Integrations: IntegrationService,
   Feed: FeedService,
   Persona: PersonaTrainingService,
-  Backup: BackupService
+  AppIdentity: AppIdentityService,
+  Fidelity: FidelityService,
+  Backup: BackupService,
+  MediaStore: mediaStore
 };

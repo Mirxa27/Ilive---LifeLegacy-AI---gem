@@ -134,6 +134,29 @@
             }
           },
         },
+        plugins: [
+          ({ addUtilities, addBase }) => {
+            addBase({
+              'input, textarea, select': {
+                'font-size': '16px !important',
+              },
+            });
+            addUtilities({
+              '.pt-safe': { 'padding-top': 'env(safe-area-inset-top)' },
+              '.pb-safe': { 'padding-bottom': 'env(safe-area-inset-bottom)' },
+              '.pl-safe': { 'padding-left': 'env(safe-area-inset-left)' },
+              '.pr-safe': { 'padding-right': 'env(safe-area-inset-right)' },
+              '.min-h-safe': { 'min-height': 'calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom))' },
+              '.scrollbar-hide': {
+                '-ms-overflow-style': 'none',
+                'scrollbar-width': 'none',
+                '&::-webkit-scrollbar': {
+                  'display': 'none',
+                },
+              },
+            });
+          },
+        ],
       }
     </script>
     <style>
@@ -181,41 +204,6 @@
         --input: 240 3.7% 15.9%;
         --ring: 240 4.9% 83.9%;
       }
-
-      body {
-        background-color: hsl(var(--background));
-        color: hsl(var(--foreground));
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-        overscroll-behavior-y: none;
-      }
-
-      /* Native-like Scrollbar hiding */
-      .scrollbar-hide::-webkit-scrollbar {
-          display: none;
-      }
-      .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-      }
-
-      /* Safe Areas */
-      .pt-safe { padding-top: env(safe-area-inset-top); }
-      .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-      .pl-safe { padding-left: env(safe-area-inset-left); }
-      .pr-safe { padding-right: env(safe-area-inset-right); }
-      
-      .min-h-safe { min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-
-      /* Inputs */
-      input, textarea, select {
-        font-size: 16px !important; /* Prevent iOS zoom */
-      }
-      
-      .select-none {
-        -webkit-user-select: none;
-        user-select: none;
-      }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.waves.min.js"></script>
@@ -237,7 +225,7 @@
     }
     </script>
 </head>
-  <body>
+  <body class="bg-background text-foreground antialiased overscroll-y-none select-none">
     <div id="root"></div>
     <script>
       // Initial Theme Check to prevent FOUC

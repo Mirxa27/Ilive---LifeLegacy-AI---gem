@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Mic, MicOff, Settings, Plus, Upload, Loader2, ArrowLeft } from 'lucide-react';
+import { Mic, MicOff, Settings, Plus, Upload, Loader2, ArrowLeft, MoreHorizontal, Activity, X, Wand2, Sparkles } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { LiveClient } from '../services/geminiService';
 import { ElevenLabsService } from '../services/elevenLabsService';
 import StorageService, { PersonaTrainingService, JournalService } from '../services/storageService';
@@ -22,6 +23,7 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
     
     const animationFrameRef = useRef<number>(0);
     const textBufferRef = useRef<string>("");
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Voice State
     const [showVoiceMenu, setShowVoiceMenu] = useState(false);
@@ -77,20 +79,20 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
     };
 
     const updateVolume = () => {
-        if (clientRef.current) {
+        if (clientRef.current && isConnected) {
             const vol = clientRef.current.getVolume();
-            // Smooth volume decay
             setVolume(prev => {
                 const target = vol;
-                return prev + (target - prev) * 0.2;
+                return prev + (target - prev) * 0.15;
             });
+        } else {
+            setVolume(prev => Math.max(0, prev - 5));
         }
-        if (isConnected) animationFrameRef.current = requestAnimationFrame(updateVolume);
+        if (isConnected || volume > 0) animationFrameRef.current = requestAnimationFrame(updateVolume);
     };
 
     const processExternalTTS = async (textChunk: string) => {
         textBufferRef.current += textChunk;
-        // Split by sentence terminators
         const sentenceRegex = /(.+?[.!?])\s+/;
         let match = textBufferRef.current.match(sentenceRegex);
         while (match) {
@@ -118,19 +120,10 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
         
         return `
         SYSTEM: You are the AI Biographer and Digital Twin of ${userProfile.name}.
-        
-        GOAL:
-        Interview the user to extract memories, OR represent the user's persona based on training.
-        
-        CONTEXT:
-        Bio: ${userProfile.bio}
-        Family: ${family}
-        
-        DEEP TRAINING (MIMIC THESE OPINIONS & TONE):
-        ${deepContext}
-        
-        STYLE:
-        Be warm, patient, and deeply curious. If the user is silent, gently prompt for a memory about their childhood or career.
+        GOAL: Interview the user to extract memories, OR represent the user's persona based on training.
+        CONTEXT: Bio: ${userProfile.bio}. Family: ${family}.
+        DEEP TRAINING: ${deepContext}
+        STYLE: Be warm, patient, and deeply curious. If the user is silent, gently prompt for a memory.
         `;
     };
 
@@ -140,6 +133,11 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
         } else {
             setIsConnecting(true);
             try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioContextClass();
+                await ctx.resume();
+                ctx.close();
+
                 sessionTranscriptRef.current = ""; 
                 textBufferRef.current = ""; 
                 
@@ -165,7 +163,8 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
                 updateVolume(); 
             } catch (error: any) {
                 console.error("Failed to connect", error);
-                if (typeof Toastify !== 'undefined') Toastify({ text: "Connection failed.", style: { background: "#ef4444" } }).showToast();
+                if (typeof Toastify !== 'undefined') Toastify({ text: "Connection failed. Check mic access.", style: { background: "#ef4444" } }).showToast();
+                setIsConnected(false);
             } finally { setIsConnecting(false); }
         }
     };
@@ -190,183 +189,220 @@ const LiveAvatar: React.FC<LiveAvatarProps> = ({ userProfile }) => {
         }
     };
 
-    useEffect(() => {
-        return () => {
-            if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-            clientRef.current?.disconnect();
-        };
-    }, []);
-
-    const orbScale = 1 + (volume / 255) * 1.5;
+    // Calculate orb dynamics based on volume
+    const coreScale = 1 + (volume / 255) * 1.5;
+    const glowOpacity = Math.min(0.2 + (volume / 255) * 0.8, 1);
+    const ringSpeed = isConnected ? (volume > 10 ? 2 : 10) : 20;
 
     return (
-        <div className="relative h-[calc(100vh-140px)] flex flex-col justify-between bg-card rounded-3xl overflow-hidden shadow-card border border-border">
-            {/* Backgrounds */}
-            <div className={`absolute inset-0 bg-gradient-to-b from-background to-muted transition-opacity duration-1000 ${isConnected ? 'opacity-0' : 'opacity-100'}`}></div>
-            <div className={`absolute inset-0 bg-gradient-to-b from-slate-900 to-black transition-opacity duration-1000 ${isConnected ? 'opacity-100' : 'opacity-0'}`}></div>
+        <div className="relative h-[calc(100vh-140px)] flex flex-col justify-between bg-[#020617] rounded-[3rem] overflow-hidden shadow-2xl border border-white/10 group">
+            
+            {/* Ambient Background */}
+            <div className="absolute inset-0 z-0">
+                <div className="absolute top-[-50%] left-[-50%] w-[200%] h-[200%] bg-[radial-gradient(circle_at_center,rgba(180,148,31,0.08)_0%,transparent_50%)] animate-pulse-slow pointer-events-none"></div>
+                <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03]"></div>
+            </div>
 
             {/* Header */}
-            <div className="relative z-10 px-6 py-6 flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full animate-pulse ${isConnected ? 'bg-red-500' : 'bg-muted-foreground'}`}></div>
-                    <span className={`text-xs font-bold uppercase tracking-widest ${isConnected ? 'text-slate-300' : 'text-muted-foreground'}`}>
-                        {isConnected ? 'Live Uplink' : 'Standby'}
+            <div className="relative z-20 px-8 py-8 flex justify-between items-center bg-gradient-to-b from-black/40 to-transparent">
+                <div className="flex items-center gap-3">
+                    <div className={`w-2.5 h-2.5 rounded-full shadow-[0_0_10px_currentColor] transition-colors duration-500 ${isConnected ? 'bg-red-500 text-red-500 animate-pulse' : 'bg-slate-600 text-slate-600'}`}></div>
+                    <span className={`text-[10px] font-black uppercase tracking-[0.3em] ${isConnected ? 'text-white' : 'text-slate-500'}`}>
+                        {isConnected ? 'Live Uplink' : 'Offline'}
                     </span>
                 </div>
                 <button 
                     onClick={() => setShowVoiceMenu(!showVoiceMenu)}
                     disabled={isConnected || isConnecting}
-                    className={`p-2.5 rounded-full backdrop-blur-md border transition-all active:scale-95 ${isConnected ? 'bg-white/10 text-white border-white/10' : 'bg-background text-foreground border-border'}`}
+                    className="p-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 text-slate-400 hover:text-white transition-all backdrop-blur-md active:scale-95 disabled:opacity-30"
                 >
                     <Settings className="w-5 h-5" />
                 </button>
             </div>
 
-            {/* Visualizer */}
+            {/* THE BIO-ORB */}
             <div className="relative z-10 flex-1 flex flex-col items-center justify-center">
-                <div className="relative w-72 h-72 flex items-center justify-center">
-                    <div className={`absolute inset-0 rounded-full border border-dashed transition-all duration-1000 ${isConnected ? 'border-amber-500/20 animate-spin-slow' : 'border-border/50'}`}></div>
-                    
-                    <div 
-                        className={`relative w-32 h-32 rounded-full shadow-2xl transition-all duration-100 flex items-center justify-center ${isConnected ? 'bg-gradient-to-br from-amber-600 to-amber-900 shadow-amber-500/50' : 'bg-gradient-to-br from-muted to-muted/80 shadow-lg'}`}
-                        style={{ transform: `scale(${isConnected ? orbScale : 1})` }}
-                    >
-                        {isConnected ? (
-                            <div className="absolute inset-0 rounded-full bg-amber-500 blur-xl opacity-40 animate-pulse"></div>
-                        ) : (
-                            <MicOff className="w-10 h-10 text-muted-foreground" />
-                        )}
+                <div className="relative w-80 h-80 flex items-center justify-center">
+                    {/* Outer Rings */}
+                    <motion.div 
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: ringSpeed, repeat: Infinity, ease: "linear" }}
+                        className={`absolute inset-0 rounded-full border border-dashed transition-all duration-1000 ${isConnected ? 'border-legacy-gold/30 opacity-100' : 'border-slate-800 opacity-30'}`}
+                    />
+                    <motion.div 
+                        animate={{ rotate: -360 }}
+                        transition={{ duration: ringSpeed * 1.5, repeat: Infinity, ease: "linear" }}
+                        className={`absolute inset-8 rounded-full border border-dotted transition-all duration-1000 ${isConnected ? 'border-legacy-gold/20 opacity-100' : 'border-slate-800 opacity-20'}`}
+                    />
+
+                    {/* Core Orb */}
+                    <div className="relative z-10">
+                        {/* Glow Layer */}
+                        <div 
+                            className="absolute inset-0 rounded-full bg-legacy-gold blur-3xl transition-opacity duration-75"
+                            style={{ opacity: glowOpacity, transform: `scale(${coreScale * 1.5})` }}
+                        ></div>
+                        
+                        {/* Main Sphere */}
+                        <motion.div 
+                            className={`w-32 h-32 rounded-full relative flex items-center justify-center shadow-2xl transition-all duration-300 ${isConnected ? 'bg-gradient-to-br from-amber-300 via-legacy-gold to-amber-900' : 'bg-slate-900 border border-white/10'}`}
+                            style={{ scale: coreScale }}
+                        >
+                            <div className="absolute inset-0 rounded-full bg-black/10 backdrop-blur-[1px]"></div>
+                            <div className="absolute top-2 left-4 w-8 h-4 bg-white/40 blur-md rounded-full rotate-[-45deg]"></div>
+                            
+                            {!isConnected && !isConnecting && <MicOff className="w-10 h-10 text-slate-700" />}
+                            {isConnecting && <Loader2 className="w-10 h-10 text-legacy-gold animate-spin" />}
+                        </motion.div>
                     </div>
                 </div>
 
-                <div className="mt-8 px-8 text-center max-w-lg min-h-[80px]">
-                    <p className={`text-2xl font-serif font-medium leading-relaxed transition-colors duration-500 ${isConnected ? 'text-white/90' : 'text-muted-foreground'}`}>
-                        {isConnecting ? (
-                            <span className="flex items-center justify-center gap-2">
-                                <Loader2 className="w-5 h-5 animate-spin" /> Establishing Connection...
-                            </span>
-                        ) : isConnected ? (
-                            transcript.model ? `"${transcript.model}"` : "Listening..."
-                        ) : (
-                            "Ready to record your legacy?"
-                        )}
-                    </p>
+                {/* Subtitles / Transcript */}
+                <div className="mt-12 px-8 w-full max-w-xl text-center min-h-[100px] flex items-center justify-center">
+                    <AnimatePresence mode="wait">
+                        <motion.p 
+                            key={transcript.model || 'waiting'}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            className={`font-serif text-2xl md:text-3xl leading-relaxed italic transition-colors duration-500 ${isConnected ? 'text-white drop-shadow-md' : 'text-slate-600'}`}
+                        >
+                            {isConnecting ? "Establishing Neural Handshake..." : 
+                             isConnected ? (transcript.model || "Listening...") : 
+                             "Initialize sequence to begin archival."}
+                        </motion.p>
+                    </AnimatePresence>
                 </div>
             </div>
 
             {/* Controls */}
-            <div className="relative z-10 px-6 py-8 flex justify-center">
+            <div className="relative z-20 px-8 py-10 flex justify-center">
                 <button 
                     onClick={toggleConnection}
                     disabled={isConnecting}
-                    className={`h-20 px-12 rounded-full font-bold text-lg shadow-xl transition-all flex items-center gap-3 active:scale-95 ${
+                    className={`h-24 px-12 rounded-full font-black text-sm uppercase tracking-[0.2em] shadow-2xl backdrop-blur-md transition-all flex items-center gap-4 group overflow-hidden relative ${
                         isConnected 
-                        ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/30' 
-                        : 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg'
+                        ? 'bg-red-500/10 text-red-500 border border-red-500/50 hover:bg-red-500 hover:text-white' 
+                        : 'bg-white text-slate-950 hover:scale-105 hover:shadow-[0_0_40px_rgba(255,255,255,0.3)]'
                     }`}
                 >
-                    {isConnected ? "End Session" : (
+                    <div className={`absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 pointer-events-none`}></div>
+                    {isConnected ? (
                         <>
-                            <Mic className="w-6 h-6" /> Begin Interview
+                            <span className="relative z-10">Terminate Uplink</span>
+                            <Activity className="w-5 h-5 relative z-10" />
+                        </>
+                    ) : (
+                        <>
+                            <Mic className="w-5 h-5 relative z-10" />
+                            <span className="relative z-10">Begin Resonance</span>
                         </>
                     )}
                 </button>
             </div>
 
-            {/* Voice Menu (Overlay) */}
-            {showVoiceMenu && (
-                <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-md flex flex-col justify-end md:justify-center p-4 animate-fade-in" onClick={() => setShowVoiceMenu(false)}>
-                    <div className="bg-card rounded-3xl shadow-2xl w-full max-w-md mx-auto overflow-hidden animate-slide-up" onClick={e => e.stopPropagation()}>
-                        <div className="p-6 border-b border-border flex justify-between items-center">
-                            <h3 className="font-bold text-lg text-foreground">Audio Settings</h3>
-                            <button onClick={() => setShowVoiceMenu(false)} className="p-2 bg-muted rounded-full active:scale-95"><ArrowLeft className="w-5 h-5" /></button>
+            {/* Voice Settings Overlay */}
+            <AnimatePresence>
+                {showVoiceMenu && (
+                    <motion.div 
+                        initial={{ opacity: 0, y: 50 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 50 }}
+                        className="absolute inset-0 z-50 bg-slate-950/90 backdrop-blur-xl p-6 flex flex-col"
+                    >
+                        <div className="flex justify-between items-center mb-8">
+                            <h3 className="text-xl font-bold text-white font-serif">Vocal Synthesis</h3>
+                            <button onClick={() => setShowVoiceMenu(false)} className="p-2 bg-white/10 rounded-full hover:bg-white/20 transition-colors text-white"><ArrowLeft className="w-5 h-5" /></button>
                         </div>
-                        <div className="p-6 max-h-[60vh] overflow-y-auto">
-                            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Gemini Voices</p>
-                            <div className="grid grid-cols-2 gap-2 mb-6">
-                                {['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir'].map(v => (
-                                    <button 
-                                        key={v}
-                                        onClick={() => { setVoiceProvider('gemini'); setSelectedVoiceId(v); setShowVoiceMenu(false); }}
-                                        className={`py-3 px-4 rounded-xl text-sm font-bold text-left transition-all ${voiceProvider === 'gemini' && selectedVoiceId === v ? 'bg-primary text-primary-foreground shadow-md' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
-                                    >
-                                        {v}
-                                    </button>
-                                ))}
+                        
+                        <div className="flex-1 overflow-y-auto space-y-8 scrollbar-hide">
+                            <div>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4">Gemini Neural Voices</p>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir'].map(v => (
+                                        <button 
+                                            key={v}
+                                            onClick={() => { setVoiceProvider('gemini'); setSelectedVoiceId(v); setShowVoiceMenu(false); }}
+                                            className={`p-4 rounded-2xl text-left border transition-all ${voiceProvider === 'gemini' && selectedVoiceId === v ? 'bg-legacy-gold text-slate-950 border-legacy-gold' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10'}`}
+                                        >
+                                            <span className="font-bold text-sm block">{v}</span>
+                                            <span className="text-[10px] opacity-70">Standard Model</span>
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
 
                             {elevenKey && (
-                                <>
-                                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Cloned Voices</p>
-                                    <div className="space-y-2">
+                                <div>
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4">Cloned Identities</p>
+                                    <div className="space-y-3">
                                         {elevenVoices.map(v => (
                                             <button 
                                                 key={v.voice_id}
                                                 onClick={() => { setVoiceProvider('elevenlabs'); setSelectedVoiceId(v.voice_id); setShowVoiceMenu(false); }}
-                                                className={`w-full py-3 px-4 rounded-xl text-sm font-bold text-left flex justify-between ${voiceProvider === 'elevenlabs' && selectedVoiceId === v.voice_id ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-700 hover:bg-purple-100'}`}
+                                                className={`w-full p-4 rounded-2xl text-left border flex justify-between items-center transition-all ${voiceProvider === 'elevenlabs' && selectedVoiceId === v.voice_id ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10'}`}
                                             >
-                                                {v.name}
+                                                <span className="font-bold text-sm">{v.name}</span>
+                                                <div className="w-2 h-2 bg-indigo-400 rounded-full shadow-[0_0_8px_currentColor]"></div>
                                             </button>
                                         ))}
                                     </div>
-                                </>
+                                </div>
                             )}
                             
                             {elevenKey ? (
-                                <button onClick={() => { setShowCloneModal(true); setShowVoiceMenu(false); }} className="w-full mt-4 py-4 border-2 border-dashed border-border rounded-xl text-muted-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-muted">
-                                    <Plus className="w-4 h-4" /> Train New Voice
+                                <button onClick={() => { setShowCloneModal(true); setShowVoiceMenu(false); }} className="w-full py-5 border-2 border-dashed border-white/10 rounded-2xl text-slate-400 font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-white/5 hover:text-white transition-all">
+                                    <Plus className="w-4 h-4" /> Train New Identity
                                 </button>
                             ) : (
-                                <div className="mt-4 p-4 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-100 font-medium text-center">
-                                    Add your ElevenLabs API Key in Voice Studio to unlock voice cloning.
+                                <div className="p-5 bg-amber-900/20 border border-amber-500/20 rounded-2xl text-amber-500 text-xs font-medium text-center">
+                                    Configure ElevenLabs in Voice Studio to enable cloning.
                                 </div>
                             )}
                         </div>
-                    </div>
-                </div>
-            )}
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
-            {/* Clone Modal */}
-            {showCloneModal && (
-                <div className="absolute inset-0 z-50 bg-background flex flex-col p-6 animate-fade-in">
-                    <div className="flex justify-between items-center mb-8">
-                        <h3 className="text-2xl font-bold font-serif text-foreground">Clone Voice</h3>
-                        <button onClick={() => setShowCloneModal(false)} className="p-2 bg-muted rounded-full active:scale-95"><ArrowLeft className="w-6 h-6" /></button>
-                    </div>
-                    
-                    <div className="space-y-6 flex-1 overflow-y-auto">
-                        <div>
-                            <label className="block text-sm font-bold text-foreground mb-2">Voice Name</label>
-                            <input 
-                                type="text" 
-                                value={cloneName}
-                                onChange={(e) => setCloneName(e.target.value)}
-                                className="w-full bg-muted border border-border rounded-2xl px-5 py-4 text-lg outline-none focus:ring-2 focus:ring-primary"
-                                placeholder="e.g. My Legacy Voice"
-                            />
-                        </div>
-                        
-                        <div className="border-2 border-dashed border-border rounded-3xl p-8 text-center relative hover:bg-muted/50 transition-colors">
-                            <input type="file" multiple onChange={handleCloneFiles} accept="audio/*" className="absolute inset-0 opacity-0 cursor-pointer" />
-                            <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-                                <Upload className="w-8 h-8 text-muted-foreground" />
-                            </div>
-                            <p className="font-bold text-foreground">Upload Samples</p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                {cloneFiles.length > 0 ? `${cloneFiles.length} files` : 'MP3 or WAV'}
-                            </p>
-                        </div>
-                    </div>
-
-                    <button 
-                        onClick={handleCloneVoice} 
-                        disabled={cloningLoading || !cloneName || cloneFiles.length === 0}
-                        className="w-full bg-primary text-primary-foreground font-bold py-5 rounded-2xl text-lg shadow-xl transition-all flex items-center justify-center gap-3"
+            {/* Cloning Modal */}
+            <AnimatePresence>
+                {showCloneModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="absolute inset-0 bg-background/95 backdrop-blur-xl z-[60] flex items-center justify-center p-8"
                     >
-                        {cloningLoading ? <Loader2 className="animate-spin w-6 h-6" /> : "Start Training"}
-                    </button>
-                </div>
-            )}
+                        <div className="bg-card border border-border shadow-[0_0_100px_rgba(0,0,0,0.1)] rounded-[3rem] max-w-2xl w-full p-12 relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-12 opacity-[0.03]">
+                                <Sparkles className="w-48 h-48" />
+                            </div>
+                            <div className="flex justify-between items-center mb-10">
+                                <div>
+                                    <h3 className="text-4xl font-black text-foreground font-serif tracking-tight">Identity Clone</h3>
+                                    <p className="text-muted-foreground mt-2 text-lg font-light">Create a digital replication of your vocal timbre.</p>
+                                </div>
+                                <button onClick={() => setShowCloneModal(false)} className="p-3 hover:bg-muted rounded-full transition-colors"><X className="w-6 h-6" /></button>
+                            </div>
+                            <div className="space-y-8">
+                                <input type="text" value={cloneName} onChange={(e) => setCloneName(e.target.value)} className="w-full bg-muted/50 border border-border rounded-2xl px-6 py-4 text-xl font-serif outline-none focus:ring-8 focus:ring-primary/5 transition-all" placeholder="Identity Label (e.g. My Legacy Voice)" />
+                                <div onClick={() => fileInputRef.current?.click()} className="border-2 border-dashed border-border rounded-[2rem] p-16 text-center cursor-pointer hover:border-primary hover:bg-muted/30 transition-all group">
+                                    <input type="file" multiple onChange={handleCloneFiles} accept="audio/*" className="hidden" ref={fileInputRef} />
+                                    <div className="w-20 h-20 bg-background rounded-[1.5rem] shadow-xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform">
+                                        <Upload className="w-10 h-10 text-primary" />
+                                    </div>
+                                    <p className="font-black text-xl font-serif">Upload Identity Samples</p>
+                                    <p className="text-sm text-muted-foreground mt-2 font-medium">Provide 5-10 minutes of clear speech for 99% fidelity.</p>
+                                    {cloneFiles.length > 0 && <p className="mt-4 text-primary font-black uppercase text-xs tracking-widest">{cloneFiles.length} Samples Staged</p>}
+                                </div>
+                                <button onClick={handleCloneVoice} disabled={cloningLoading || !cloneName || cloneFiles.length === 0} className="w-full bg-primary text-primary-foreground font-black py-6 rounded-2xl shadow-2xl transition-all flex items-center justify-center gap-4 text-lg active:scale-95 disabled:opacity-50">
+                                    {cloningLoading ? <Loader2 className="animate-spin w-6 h-6" /> : <><Wand2 className="w-6 h-6" /> Initialize Timbre Sync</>}
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 };

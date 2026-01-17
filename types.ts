@@ -1,6 +1,4 @@
 
-
-
 export enum ViewState {
   LANDING = 'LANDING',
   ONBOARDING = 'ONBOARDING',
@@ -15,9 +13,12 @@ export enum ViewState {
   IMAGE_STUDIO = 'IMAGE_STUDIO',
   VOICE_STUDIO = 'VOICE_STUDIO',
   CHAT_BOT = 'CHAT_BOT',
+  ECHO_CHAMBER = 'ECHO_CHAMBER',
   THERAPY_BOT = 'THERAPY_BOT',
   MEMORY_CAPSULES = 'MEMORY_CAPSULES',
-  JOURNAL_MAPS = 'JOURNAL_MAPS'
+  JOURNAL_MAPS = 'JOURNAL_MAPS',
+  LEGACY_EXPLORER = 'LEGACY_EXPLORER',
+  LIFE_REVIEW = 'LIFE_REVIEW'
 }
 
 export interface ChatMessage {
@@ -66,6 +67,7 @@ export interface PersonalityProfile {
   traits: string[];
   description: string;
   suggestedFeature: ViewState;
+  soulManifesto?: string;
 }
 
 export interface VoicePreference {
@@ -101,6 +103,13 @@ export interface SocialConnection {
   lastSync?: number;
 }
 
+export interface SoulMetrics {
+  cognitiveFidelity: number;
+  emotionalResonance: number;
+  linguisticAccuracy: number;
+  historicalDepth: number;
+}
+
 export interface UserProfileData {
   name: string;
   bio: string;
@@ -112,6 +121,7 @@ export interface UserProfileData {
   security?: SecurityConfig;
   trainingResponses?: TrainingResponse[];
   socialConnections?: SocialConnection[];
+  soulMetrics?: SoulMetrics;
 }
 
 export interface Capsule {

@@ -1,9 +1,10 @@
+
 import React, { useState, useEffect } from 'react';
-import { Hourglass, Lock, Unlock, Plus, Calendar, Mail, Trash2, X } from 'lucide-react';
+import { Hourglass, Lock, Unlock, Plus, Calendar, Mail, Trash2, X, Sparkles, Clock, ShieldCheck, Box } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Capsule } from '../types';
 import StorageService from '../services/storageService';
 
-// Helper for Toast calls
 declare var Toastify: any;
 
 const MemoryCapsules: React.FC = () => {
@@ -37,189 +38,181 @@ const MemoryCapsules: React.FC = () => {
              setCapsules(StorageService.Capsules.getAll());
              setNewCapsule({ title: '', message: '', recipients: '', unlockDate: '' });
              setShowForm(false);
-             if (typeof Toastify !== 'undefined') {
-                Toastify({ text: "Capsule sealed successfully", style: { background: "#10b981" } }).showToast();
-             }
+             if (typeof Toastify !== 'undefined') Toastify({ text: "Capsule sealed in the vault.", style: { background: "#10b981" } }).showToast();
         }
     };
 
     const handleDelete = (id: string) => {
-        if (confirm('Are you sure you want to delete this capsule? This cannot be undone.')) {
+        if (confirm('Permanently remove this time capsule?')) {
             if (StorageService.Capsules.delete(id)) {
                 setCapsules(StorageService.Capsules.getAll());
-                if (typeof Toastify !== 'undefined') {
-                    Toastify({ text: "Capsule deleted", style: { background: "#ef4444" } }).showToast();
-                }
             }
         }
     };
 
-    const isUnlocked = (dateStr: string) => {
-        return new Date(dateStr) <= new Date();
-    };
-
-    const inputClass = "w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-xl px-4 py-3 focus:bg-white focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 outline-none transition-all duration-200 placeholder:text-slate-400";
-    const labelClass = "block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2";
+    const isUnlocked = (dateStr: string) => new Date(dateStr) <= new Date();
 
     return (
-        <div className="max-w-6xl mx-auto pb-12">
-            <header className="mb-10 border-b border-slate-200 pb-6 flex flex-col md:flex-row justify-between md:items-center gap-4">
+        <div className="max-w-6xl mx-auto pb-12 animate-fade-in px-4">
+            <header className="mb-12 flex flex-col md:flex-row justify-between md:items-end gap-6">
                 <div>
-                    <h2 className="text-3xl font-bold text-slate-900 flex items-center gap-3 font-serif">
-                        <div className="bg-amber-100 p-2 rounded-xl text-amber-600">
-                             <Hourglass className="w-6 h-6" />
+                    <h2 className="text-5xl font-black text-foreground font-serif tracking-tighter flex items-center gap-4">
+                        <div className="bg-gradient-to-br from-amber-400 to-amber-600 p-3 rounded-[1.5rem] text-slate-900 shadow-lg shadow-amber-500/20">
+                             <Hourglass className="w-8 h-8" />
                         </div>
-                        Memory Capsules
+                        Time Vault
                     </h2>
-                    <p className="text-slate-500 mt-2 text-lg">Send messages to the future. Time-locked until the moment is right.</p>
+                    <p className="text-muted-foreground mt-3 text-xl font-light">Send messages across the temporal horizon.</p>
                 </div>
                 {!showForm && (
                     <button
                         onClick={() => setShowForm(true)}
-                        className="bg-slate-900 hover:bg-slate-800 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg hover:-translate-y-0.5 active:scale-95"
+                        className="bg-foreground text-background px-8 py-4 rounded-2xl font-black text-sm uppercase tracking-widest flex items-center gap-3 transition-all hover:scale-105 active:scale-95 shadow-xl"
                     >
-                        <Plus className="w-5 h-5" />
-                        New Capsule
+                        <Plus className="w-4 h-4" />
+                        Seal New Memory
                     </button>
                 )}
             </header>
 
-            {showForm && (
-                <div className="mb-10 bg-white p-8 rounded-3xl shadow-card border border-brand-100 animate-slide-up relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-brand-50 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl pointer-events-none"></div>
-                    
-                    <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-xl font-bold text-slate-900 font-serif">Seal a New Memory</h3>
-                        <button onClick={() => setShowForm(false)} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600">
-                            <X className="w-5 h-5" />
-                        </button>
-                    </div>
-
-                    <form onSubmit={handleCreate} className="space-y-6 relative z-10">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label className={labelClass}>Title</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={newCapsule.title}
-                                    onChange={e => setNewCapsule({ ...newCapsule, title: e.target.value })}
-                                    className={inputClass}
-                                    placeholder="e.g. Open on your 18th Birthday"
-                                />
-                            </div>
-                            <div>
-                                <label className={labelClass}>Unlock Date</label>
-                                <input
-                                    type="date"
-                                    required
-                                    value={newCapsule.unlockDate}
-                                    onChange={e => setNewCapsule({ ...newCapsule, unlockDate: e.target.value })}
-                                    className={inputClass}
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <label className={labelClass}>Recipients (Optional)</label>
-                            <input
-                                type="text"
-                                value={newCapsule.recipients}
-                                onChange={e => setNewCapsule({ ...newCapsule, recipients: e.target.value })}
-                                className={inputClass}
-                                placeholder="Email or Name of the recipient"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelClass}>Your Message</label>
-                            <textarea
-                                required
-                                value={newCapsule.message}
-                                onChange={e => setNewCapsule({ ...newCapsule, message: e.target.value })}
-                                className={`${inputClass} h-40 resize-none font-serif text-lg leading-relaxed`}
-                                placeholder="What wisdom do you want to share with the future?"
-                            />
-                        </div>
-                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-50">
-                            <button
-                                type="button"
-                                onClick={() => setShowForm(false)}
-                                className="px-6 py-3 text-slate-600 font-bold hover:bg-slate-50 rounded-xl transition-colors border border-transparent hover:border-slate-200"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                className="bg-brand-600 hover:bg-brand-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-brand-200 transition-all hover:-translate-y-0.5 active:scale-95"
-                            >
-                                Seal Capsule
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {capsules.length === 0 && !showForm && (
-                    <div className="col-span-full text-center py-20 bg-white rounded-3xl border border-dashed border-slate-200 shadow-sm">
-                        <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                            <Hourglass className="w-10 h-10 text-slate-300" />
-                        </div>
-                        <h3 className="text-xl font-bold text-slate-900 mb-2">The Vault is Empty</h3>
-                        <p className="text-slate-500 max-w-md mx-auto mb-8">Create your first time-locked message to begin building your legacy for the future.</p>
-                        <button
-                            onClick={() => setShowForm(true)}
-                            className="text-brand-600 font-bold hover:text-brand-700 hover:underline"
-                        >
-                            Create First Capsule
-                        </button>
-                    </div>
-                )}
-
-                {capsules.map(capsule => {
-                    const unlocked = isUnlocked(capsule.unlockDate);
-                    return (
-                        <div key={capsule.id} className={`group relative overflow-hidden rounded-3xl p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl border flex flex-col h-[320px] ${unlocked ? 'bg-gradient-to-br from-white to-emerald-50/50 border-emerald-100' : 'bg-white border-slate-100'}`}>
-                            {/* Decorative unlocked glow */}
-                            {unlocked && <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>}
-
-                            <div className="flex justify-between items-start mb-6 relative z-10">
-                                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm transition-colors ${unlocked ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
-                                    {unlocked ? <Unlock className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
-                                </div>
-                                <button
-                                    onClick={() => handleDelete(capsule.id)}
-                                    className="text-slate-300 hover:text-red-500 transition-colors p-2 hover:bg-red-50 rounded-full opacity-0 group-hover:opacity-100"
-                                    aria-label="Delete capsule"
-                                >
-                                    <Trash2 className="w-4 h-4" />
+            <AnimatePresence>
+                {showForm && (
+                    <motion.div 
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden mb-12"
+                    >
+                        <div className="bg-card border border-border rounded-[3rem] p-10 shadow-2xl relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-[100px] pointer-events-none translate-x-1/2 -translate-y-1/2"></div>
+                            
+                            <div className="flex justify-between items-center mb-8 relative z-10">
+                                <h3 className="text-2xl font-black text-foreground font-serif">Construct Capsule</h3>
+                                <button onClick={() => setShowForm(false)} className="p-3 hover:bg-muted rounded-full transition-colors text-muted-foreground hover:text-foreground">
+                                    <X className="w-6 h-6" />
                                 </button>
                             </div>
 
-                            <div className="relative z-10 mb-auto">
-                                <h3 className="font-bold text-xl text-slate-900 mb-2 truncate font-serif">{capsule.title}</h3>
-                                <div className="flex flex-col gap-1.5">
-                                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                                        <Calendar className="w-3.5 h-3.5" />
-                                        <span>{new Date(capsule.unlockDate).toLocaleDateString()}</span>
+                            <form onSubmit={handleCreate} className="space-y-8 relative z-10">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    <div className="space-y-3">
+                                        <label className="text-xs font-black text-muted-foreground uppercase tracking-widest ml-1">Label</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={newCapsule.title}
+                                            onChange={e => setNewCapsule({ ...newCapsule, title: e.target.value })}
+                                            className="w-full bg-muted/30 border-2 border-transparent focus:border-amber-500/50 rounded-2xl px-6 py-4 text-lg outline-none transition-all placeholder:text-muted-foreground/50 font-medium"
+                                            placeholder="e.g. For my daughter's wedding"
+                                        />
                                     </div>
-                                    {capsule.recipients && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                                            <Mail className="w-3.5 h-3.5" />
-                                            <span className="truncate">To: {capsule.recipients}</span>
+                                    <div className="space-y-3">
+                                        <label className="text-xs font-black text-muted-foreground uppercase tracking-widest ml-1">Unlock Date</label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={newCapsule.unlockDate}
+                                            onChange={e => setNewCapsule({ ...newCapsule, unlockDate: e.target.value })}
+                                            className="w-full bg-muted/30 border-2 border-transparent focus:border-amber-500/50 rounded-2xl px-6 py-4 text-lg outline-none transition-all font-medium"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-3">
+                                    <label className="text-xs font-black text-muted-foreground uppercase tracking-widest ml-1">Payload</label>
+                                    <textarea
+                                        required
+                                        value={newCapsule.message}
+                                        onChange={e => setNewCapsule({ ...newCapsule, message: e.target.value })}
+                                        className="w-full h-48 bg-muted/30 border-2 border-transparent focus:border-amber-500/50 rounded-3xl px-6 py-6 text-xl font-serif outline-none transition-all placeholder:text-muted-foreground/50 resize-none leading-relaxed italic"
+                                        placeholder="Write something that will matter in 10 years..."
+                                    />
+                                </div>
+                                <div className="flex justify-end pt-4">
+                                    <button
+                                        type="submit"
+                                        className="bg-amber-600 hover:bg-amber-500 text-white px-12 py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-amber-900/20 transition-all hover:scale-105 active:scale-95 flex items-center gap-3"
+                                    >
+                                        <ShieldCheck className="w-5 h-5" /> Encrypt & Seal
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {capsules.length === 0 && !showForm && (
+                    <div className="col-span-full py-32 flex flex-col items-center justify-center opacity-60">
+                        <Box className="w-24 h-24 text-muted-foreground mb-6 stroke-1" />
+                        <h3 className="text-3xl font-serif font-bold text-foreground mb-2">Vault Empty</h3>
+                        <p className="text-muted-foreground text-lg">No time capsules sealed.</p>
+                    </div>
+                )}
+
+                {capsules.map((capsule, i) => {
+                    const unlocked = isUnlocked(capsule.unlockDate);
+                    return (
+                        <motion.div 
+                            key={capsule.id}
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: i * 0.1 }}
+                            className={`group relative overflow-hidden rounded-[2.5rem] p-1 border transition-all duration-500 hover:shadow-2xl h-[450px] flex flex-col ${
+                                unlocked 
+                                ? 'bg-gradient-to-b from-amber-200/20 to-amber-500/5 border-amber-500/30' 
+                                : 'bg-gradient-to-b from-slate-800 to-slate-950 border-white/10'
+                            }`}
+                        >
+                            {/* Glass Layer */}
+                            <div className="absolute inset-0 bg-white/[0.02] backdrop-blur-sm pointer-events-none"></div>
+                            
+                            <div className="relative z-10 flex flex-col h-full p-7">
+                                <div className="flex justify-between items-start mb-8">
+                                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg backdrop-blur-md border ${
+                                        unlocked 
+                                        ? 'bg-amber-500 text-white border-amber-400' 
+                                        : 'bg-white/5 text-slate-400 border-white/10'
+                                    }`}>
+                                        {unlocked ? <Unlock className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
+                                    </div>
+                                    <button
+                                        onClick={() => handleDelete(capsule.id)}
+                                        className="text-muted-foreground hover:text-red-500 p-3 hover:bg-white/10 rounded-full transition-all opacity-0 group-hover:opacity-100"
+                                    >
+                                        <Trash2 className="w-5 h-5" />
+                                    </button>
+                                </div>
+
+                                <div className="mb-auto">
+                                    <h3 className={`font-bold text-2xl font-serif mb-4 leading-tight ${unlocked ? 'text-amber-100' : 'text-slate-300'}`}>
+                                        {capsule.title}
+                                    </h3>
+                                    <div className="flex flex-col gap-2">
+                                        <div className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${unlocked ? 'text-amber-300' : 'text-slate-500'}`}>
+                                            {unlocked ? <Sparkles className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+                                            <span>{unlocked ? 'Thawed' : `Opens ${new Date(capsule.unlockDate).toLocaleDateString()}`}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className={`mt-8 relative rounded-3xl p-6 flex-1 overflow-y-auto border backdrop-blur-md transition-all ${
+                                    unlocked 
+                                    ? 'bg-amber-950/40 border-amber-500/30 shadow-inner' 
+                                    : 'bg-black/40 border-white/5 flex items-center justify-center'
+                                }`}>
+                                    {unlocked ? (
+                                        <p className="text-base font-serif italic text-amber-50 leading-loose whitespace-pre-wrap">{capsule.message}</p>
+                                    ) : (
+                                        <div className="text-center opacity-40">
+                                            <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mb-2"></div>
+                                            <div className="w-8 h-1 bg-white/20 rounded-full mx-auto"></div>
+                                            <p className="mt-4 text-[10px] font-black uppercase tracking-widest">Content Sealed</p>
                                         </div>
                                     )}
                                 </div>
                             </div>
-
-                            <div className={`mt-6 relative z-10 rounded-2xl p-4 text-sm leading-relaxed overflow-y-auto flex-1 border ${unlocked ? 'bg-white/60 border-emerald-100 text-slate-700 shadow-sm' : 'bg-slate-50 border-slate-100 text-slate-400 italic'}`}>
-                                {unlocked ? capsule.message : (
-                                    <div className="flex flex-col items-center justify-center h-full text-center">
-                                        <Lock className="w-6 h-6 mb-2 opacity-20" />
-                                        <span>Time-locked content</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                        </motion.div>
                     );
                 })}
             </div>

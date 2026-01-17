@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Twitter, Linkedin, Instagram, Check, X, Shield, RefreshCw, Zap, Lock, Globe, AlertCircle, MessageSquare } from 'lucide-react';
+import { Twitter, Linkedin, Instagram, Check, X, Shield, RefreshCw, Zap, Lock, Globe, AlertCircle, MessageSquare, User, Sparkles, Fingerprint, Database } from 'lucide-react';
 import { SocialConnection, SocialPermissions } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import StorageService, { PersonaTrainingService } from '../services/storageService';
@@ -14,32 +14,36 @@ interface SocialConnectorProps {
     onClose: () => void;
 }
 
-const PLATFORMS: { id: SocialConnection['platform'], name: string, icon: any, color: string, description: string }[] = [
+const PLATFORMS: { id: SocialConnection['platform'], name: string, icon: any, color: string, description: string, manifest: string[] }[] = [
     { 
         id: 'twitter', 
         name: 'X (Twitter)', 
         icon: Twitter, 
         color: 'bg-black text-white',
-        description: 'Analyzes your tweets for tone, opinions, and debate style.'
+        description: 'Analyzes public discourse for linguistic quirks and opinion mapping.',
+        manifest: ['Speech Cadence', 'Public Opinions', 'Interaction Bias']
     },
     { 
         id: 'linkedin', 
         name: 'LinkedIn', 
         icon: Linkedin, 
         color: 'bg-blue-600 text-white',
-        description: 'Learns your professional history and career achievements.'
+        description: 'Syncs professional trajectory and high-level worldview.',
+        manifest: ['Career Logic', 'Professional Mask', 'Value Recognition']
     },
     { 
         id: 'instagram', 
         name: 'Instagram', 
         icon: Instagram, 
         color: 'bg-gradient-to-tr from-yellow-400 via-red-500 to-purple-500 text-white',
-        description: 'Understands your visual aesthetics and lifestyle interests.'
+        description: 'Maps visual aesthetics and lifestyle value markers.',
+        manifest: ['Visual Aesthetics', 'Lifestyle Triggers', 'Social Engagement']
     },
 ];
 
 const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onUpdate, onClose }) => {
     const [connecting, setConnecting] = useState<string | null>(null);
+    const [handleInput, setHandleInput] = useState('');
     const [testMode, setTestMode] = useState<{platform: string, isOpen: boolean}>({ platform: '', isOpen: false });
     const [testInput, setTestInput] = useState('');
     const [testOutput, setTestOutput] = useState('');
@@ -49,20 +53,24 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
         const existing = connections.find(c => c.platform === platformId);
         
         if (existing?.connected) {
-            if (confirm(`Are you sure you want to disconnect ${platformId}?`)) {
+            if (confirm(`Sever link with ${platformId}? This will halt real-time identity mirroring.`)) {
                 const updated = connections.filter(c => c.platform !== platformId);
                 onUpdate(updated);
             }
         } else {
+            if (!handleInput) {
+                if(typeof Toastify !== 'undefined') Toastify({ text: "Handle Required", style: { background: "#f59e0b" } }).showToast();
+                return;
+            }
             setConnecting(platformId);
             setTimeout(() => {
                 const newConn: SocialConnection = {
                     platform: platformId,
                     connected: true,
-                    username: `@user_${platformId}`,
+                    username: handleInput.startsWith('@') ? handleInput : `@${handleInput}`,
                     permissions: {
                         autoPost: false,
-                        autoReply: false, // Default off, user must enable
+                        autoReply: false,
                         mimicStyle: true
                     },
                     lastSync: Date.now()
@@ -70,6 +78,7 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                 const filtered = connections.filter(c => c.platform !== platformId);
                 onUpdate([...filtered, newConn]);
                 setConnecting(null);
+                setHandleInput('');
             }, 1500);
         }
     };
@@ -79,10 +88,7 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
             if (c.platform === platformId) {
                 return {
                     ...c,
-                    permissions: {
-                        ...c.permissions,
-                        [key]: !c.permissions[key]
-                    }
+                    permissions: { ...c.permissions, [key]: !c.permissions[key] }
                 };
             }
             return c;
@@ -94,47 +100,38 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
         if (!testInput.trim()) return;
         setIsGenerating(true);
         setTestOutput('');
-        
         try {
             const profile = StorageService.Profile.getProfile();
             const training = PersonaTrainingService.getAllResponses();
             const reply = await generateSocialReply(profile, training, testInput, testMode.platform);
             setTestOutput(reply);
         } catch (e) {
-            console.error(e);
-            if(typeof Toastify !== 'undefined') Toastify({ text: "Simulation failed", style: { background: "#ef4444" } }).showToast();
-        } finally {
-            setIsGenerating(false);
-        }
+            if(typeof Toastify !== 'undefined') Toastify({ text: "Mirror Desync", style: { background: "#ef4444" } }).showToast();
+        } finally { setIsGenerating(false); }
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-2xl flex items-center justify-center p-4 animate-fade-in">
             <motion.div 
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                initial={{ opacity: 0, scale: 0.9, y: 30 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]"
+                exit={{ opacity: 0, scale: 0.9, y: 30 }}
+                className="bg-card rounded-[3.5rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] border border-border"
             >
                 {/* Header */}
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/80 backdrop-blur-sm sticky top-0 z-10">
+                <div className="p-10 border-b border-border flex justify-between items-center bg-muted/20 sticky top-0 z-20">
                     <div>
-                        <h2 className="text-2xl font-bold font-serif text-slate-900 flex items-center gap-2">
-                            <Globe className="w-6 h-6 text-brand-600" />
-                            Social Autonomy
+                        <h2 className="text-3xl font-black font-serif text-foreground flex items-center gap-4 tracking-tighter">
+                            <Globe className="w-8 h-8 text-primary" />
+                            Synergy Protocol
                         </h2>
-                        <p className="text-sm text-slate-500 mt-1">Connect platforms to let your persona learn your authentic voice.</p>
+                        <p className="text-sm text-muted-foreground mt-2 font-medium">Link your public footprints to your private digital soul.</p>
                     </div>
-                    <button 
-                        onClick={onClose} 
-                        className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600"
-                    >
-                        <X className="w-6 h-6" />
-                    </button>
+                    <button onClick={onClose} className="p-4 hover:bg-muted rounded-full transition-all text-muted-foreground hover:text-foreground active:scale-90"><X className="w-8 h-8" /></button>
                 </div>
 
                 {/* Content */}
-                <div className="p-6 overflow-y-auto space-y-4">
+                <div className="p-10 overflow-y-auto space-y-6 scrollbar-hide">
                     {PLATFORMS.map((platform) => {
                         const conn = connections.find(c => c.platform === platform.id);
                         const isConnected = conn?.connected;
@@ -144,134 +141,92 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                             <motion.div 
                                 layout
                                 key={platform.id} 
-                                className={`border rounded-3xl overflow-hidden transition-all duration-300 ${isConnected ? 'border-brand-200 bg-brand-50/20' : 'border-slate-200 hover:border-slate-300'}`}
+                                className={`border-2 rounded-[2.5rem] overflow-hidden transition-all duration-500 ${isConnected ? 'border-primary/20 bg-primary/5' : 'border-border hover:border-primary/40'}`}
                             >
-                                <div className="p-5 flex items-center justify-between">
-                                    <div className="flex items-center gap-4">
-                                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm shrink-0 ${platform.color}`}>
-                                            <platform.icon className="w-7 h-7" />
+                                <div className="p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                                    <div className="flex items-center gap-6">
+                                        <div className={`w-20 h-20 rounded-[1.5rem] flex items-center justify-center shadow-xl shrink-0 ${platform.color} ring-4 ring-white/10`}>
+                                            <platform.icon className="w-10 h-10" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                                            <h3 className="font-black text-foreground text-2xl font-serif tracking-tight flex items-center gap-3">
                                                 {platform.name}
-                                                {isConnected && <Check className="w-4 h-4 text-emerald-500 stroke-[3]" />}
+                                                {isConnected && <div className="p-1 bg-emerald-500 rounded-full shadow-lg"><Check className="w-3 h-3 text-white stroke-[4]" /></div>}
                                             </h3>
                                             {isConnected ? (
-                                                <p className="text-sm text-brand-700 font-medium">
-                                                    Connected as {conn?.username}
-                                                </p>
+                                                <p className="text-sm text-primary font-black uppercase tracking-widest mt-1"> Linked: {conn?.username} </p>
                                             ) : (
-                                                <p className="text-sm text-slate-500">{platform.description}</p>
+                                                <p className="text-sm text-muted-foreground max-w-xs font-medium opacity-70">{platform.description}</p>
                                             )}
                                         </div>
                                     </div>
-                                    <button
-                                        onClick={() => toggleConnection(platform.id)}
-                                        disabled={isLoading}
-                                        className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-sm min-w-[120px] flex items-center justify-center ${
-                                            isConnected 
-                                            ? 'bg-white border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-100' 
-                                            : 'bg-slate-900 text-white hover:bg-slate-800 hover:-translate-y-0.5 active:scale-95'
-                                        }`}
-                                    >
-                                        {isLoading ? (
-                                            <RefreshCw className="w-4 h-4 animate-spin" />
-                                        ) : isConnected ? 'Disconnect' : 'Connect'}
-                                    </button>
+                                    
+                                    <div className="flex flex-col gap-3 min-w-[180px]">
+                                        {!isConnected && (
+                                            <input 
+                                                type="text" 
+                                                placeholder="Public Handle..."
+                                                value={connecting === platform.id ? '' : (connecting ? '' : handleInput)}
+                                                disabled={!!connecting}
+                                                onChange={(e) => setHandleInput(e.target.value)}
+                                                className="w-full bg-muted border border-border rounded-xl px-5 py-3 text-sm font-black uppercase tracking-widest outline-none focus:ring-4 focus:ring-primary/10 transition-all"
+                                            />
+                                        )}
+                                        <button
+                                            onClick={() => toggleConnection(platform.id)}
+                                            disabled={isLoading || (connecting && connecting !== platform.id)}
+                                            className={`h-14 rounded-2xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl flex items-center justify-center gap-3 ${
+                                                isConnected 
+                                                ? 'bg-card border-2 border-border text-foreground hover:bg-red-50 hover:text-red-600 hover:border-red-100' 
+                                                : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95'
+                                            }`}
+                                        >
+                                            {isLoading ? <RefreshCw className="w-5 h-5 animate-spin" /> : isConnected ? 'Sever Link' : 'Initialize Sync'}
+                                        </button>
+                                    </div>
                                 </div>
 
-                                {/* Permissions Drawer */}
                                 <AnimatePresence>
                                     {isConnected && conn && (
-                                        <motion.div 
-                                            initial={{ height: 0, opacity: 0 }}
-                                            animate={{ height: 'auto', opacity: 1 }}
-                                            exit={{ height: 0, opacity: 0 }}
-                                            className="overflow-hidden"
-                                        >
-                                            <div className="px-5 pb-5 pt-2 space-y-4">
-                                                <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm space-y-4">
-                                                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-400 border-b border-slate-50 pb-2">
-                                                        <Shield className="w-3 h-3" /> Persona Access Level
-                                                    </div>
-                                                    
-                                                    {/* Mimic Style Toggle */}
-                                                    <div className="flex items-center justify-between group">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className={`p-2 rounded-xl transition-colors ${conn.permissions.mimicStyle ? 'bg-purple-100 text-purple-600' : 'bg-slate-100 text-slate-400'}`}>
-                                                                <Zap className="w-5 h-5" />
-                                                            </div>
-                                                            <div>
-                                                                <p className="font-bold text-sm text-slate-800">Learning Mode</p>
-                                                                <p className="text-xs text-slate-500">Analyze posts to mimic writing style & tone</p>
-                                                            </div>
+                                        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-primary/10">
+                                            <div className="p-8 space-y-6">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                    {/* Synergy Manifest */}
+                                                    <div className="bg-card rounded-2xl border border-border p-6 shadow-sm">
+                                                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground mb-4 flex items-center gap-2"><Fingerprint className="w-3 h-3" /> Synthesis Manifest</p>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {platform.manifest.map(m => <span key={m} className="bg-primary/5 text-primary text-[10px] font-black px-3 py-1.5 rounded-lg border border-primary/10">{m}</span>)}
                                                         </div>
-                                                        <Toggle 
-                                                            checked={conn.permissions.mimicStyle} 
-                                                            onChange={() => updatePermission(platform.id, 'mimicStyle')} 
-                                                        />
                                                     </div>
-
-                                                    {/* Auto-Reply Toggle */}
-                                                    <div className="flex items-center justify-between">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className={`p-2 rounded-xl transition-colors ${conn.permissions.autoReply ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
-                                                                <MessageSquare className="w-5 h-5" />
-                                                            </div>
-                                                            <div>
-                                                                <p className="font-bold text-sm text-slate-800 flex items-center gap-2">
-                                                                    Auto-Engagement
-                                                                </p>
-                                                                <p className="text-xs text-slate-500">Allow persona to draft replies automatically</p>
-                                                            </div>
-                                                        </div>
-                                                        <Toggle 
-                                                            checked={conn.permissions.autoReply} 
-                                                            onChange={() => updatePermission(platform.id, 'autoReply')} 
-                                                        />
+                                                    {/* Permissions */}
+                                                    <div className="bg-card rounded-2xl border border-border p-6 shadow-sm space-y-4">
+                                                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground mb-1 flex items-center gap-2"><Shield className="w-3 h-3" /> Privacy Protocol</p>
+                                                        <PermissionToggle label="Style Learning" sub="Map linguistic quirks" checked={conn.permissions.mimicStyle} onChange={() => updatePermission(platform.id, 'mimicStyle')} />
+                                                        <PermissionToggle label="Draft Autonomy" sub="Suggest ghost replies" checked={conn.permissions.autoReply} onChange={() => updatePermission(platform.id, 'autoReply')} />
                                                     </div>
-                                                    
-                                                    {conn.permissions.autoReply && (
-                                                        <button 
-                                                            onClick={() => setTestMode({ platform: platform.name, isOpen: !testMode.isOpen })}
-                                                            className="w-full text-xs font-bold text-brand-600 bg-brand-50 py-2 rounded-lg hover:bg-brand-100 transition-colors"
-                                                        >
-                                                            Test Autonomy Simulation
-                                                        </button>
-                                                    )}
                                                 </div>
-
-                                                {/* Testing Playground */}
-                                                {testMode.isOpen && testMode.platform === platform.name && (
-                                                    <motion.div 
-                                                        initial={{ opacity: 0, y: -10 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        className="bg-slate-50 p-4 rounded-2xl border border-slate-200"
-                                                    >
-                                                        <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Simulate Incoming Post</h4>
-                                                        <input 
-                                                            type="text" 
-                                                            value={testInput}
-                                                            onChange={(e) => setTestInput(e.target.value)}
-                                                            className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm mb-3 focus:ring-2 focus:ring-brand-500 outline-none"
-                                                            placeholder={`Paste a sample ${platform.name} post...`}
-                                                        />
-                                                        <button 
-                                                            onClick={handleTestReply}
-                                                            disabled={isGenerating || !testInput}
-                                                            className="bg-brand-600 text-white text-xs font-bold px-4 py-2 rounded-lg disabled:opacity-50 flex items-center gap-2"
-                                                        >
-                                                            {isGenerating && <RefreshCw className="w-3 h-3 animate-spin" />}
-                                                            Generate Persona Reply
-                                                        </button>
-                                                        
-                                                        {testOutput && (
-                                                            <div className="mt-3 p-3 bg-white border border-brand-200 rounded-lg shadow-sm">
-                                                                <p className="text-xs font-bold text-brand-600 mb-1">Generated Response:</p>
-                                                                <p className="text-sm text-slate-800 italic">"{testOutput}"</p>
-                                                            </div>
+                                                
+                                                {conn.permissions.autoReply && (
+                                                    <div className="bg-primary/5 p-8 rounded-[2rem] border border-primary/10">
+                                                        <div className="flex justify-between items-center mb-6">
+                                                            <h4 className="text-[11px] font-black uppercase tracking-[0.3em] text-primary flex items-center gap-2"><Sparkles className="w-4 h-4" /> Real-time Simulation</h4>
+                                                            <button onClick={() => setTestMode({ platform: platform.name, isOpen: !testMode.isOpen })} className="text-[10px] font-black uppercase tracking-widest hover:underline">{testMode.isOpen ? 'Close' : 'Launch Simulation'}</button>
+                                                        </div>
+                                                        {testMode.isOpen && (
+                                                            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+                                                                <div className="relative">
+                                                                    <input type="text" value={testInput} onChange={(e) => setTestInput(e.target.value)} className="w-full bg-background border border-border rounded-xl px-6 py-4 text-sm font-medium outline-none focus:ring-4 focus:ring-primary/5 pr-16" placeholder={`Input a post from ${platform.name}...`} />
+                                                                    <button onClick={handleTestReply} disabled={isGenerating || !testInput} className="absolute right-2 top-2 bottom-2 aspect-square rounded-lg bg-primary text-white flex items-center justify-center disabled:opacity-50"><RefreshCw className={`w-5 h-5 ${isGenerating ? 'animate-spin' : ''}`} /></button>
+                                                                </div>
+                                                                {testOutput && (
+                                                                    <div className="p-6 bg-background rounded-2xl border-2 border-primary/20 shadow-xl relative animate-slide-up">
+                                                                        <div className="absolute -top-3 left-6 px-3 bg-primary text-white text-[9px] font-black uppercase tracking-widest rounded-full h-6 flex items-center">Mirror Response</div>
+                                                                        <p className="text-base text-foreground font-serif italic leading-relaxed pt-2">"{testOutput}"</p>
+                                                                    </div>
+                                                                )}
+                                                            </motion.div>
                                                         )}
-                                                    </motion.div>
+                                                    </div>
                                                 )}
                                             </div>
                                         </motion.div>
@@ -282,10 +237,9 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                     })}
                 </div>
                 
-                <div className="p-6 border-t border-slate-100 bg-slate-50 rounded-b-3xl">
-                    <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-2">
-                        <AlertCircle className="w-3.5 h-3.5" />
-                        Permissions are handled securely on-device. You retain full ownership of connected accounts.
+                <div className="p-8 border-t border-border bg-muted/20 text-center">
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] flex items-center justify-center gap-3">
+                        <Lock className="w-3.5 h-3.5" /> Local-First Isolation Policy • No Data Leaves This Vault
                     </p>
                 </div>
             </motion.div>
@@ -293,16 +247,15 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
     );
 };
 
-const Toggle = ({ checked, onChange }: { checked: boolean, onChange: () => void }) => (
-    <div 
-        onClick={onChange}
-        className={`w-12 h-7 rounded-full p-1 cursor-pointer transition-colors duration-300 ${checked ? 'bg-brand-500' : 'bg-slate-200 hover:bg-slate-300'}`}
-    >
-        <motion.div 
-            className="w-5 h-5 bg-white rounded-full shadow-md"
-            animate={{ x: checked ? 20 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-        />
+const PermissionToggle = ({ label, sub, checked, onChange }: { label: string, sub: string, checked: boolean, onChange: () => void }) => (
+    <div className="flex items-center justify-between">
+        <div>
+            <p className="font-black text-xs text-foreground uppercase tracking-wider">{label}</p>
+            <p className="text-[10px] text-muted-foreground font-medium">{sub}</p>
+        </div>
+        <div onClick={onChange} className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all duration-300 ${checked ? 'bg-primary shadow-[0_0_10px_rgba(var(--primary),0.3)]' : 'bg-muted'}`}>
+            <motion.div className="w-4 h-4 bg-white rounded-full shadow-md" animate={{ x: checked ? 24 : 0 }} />
+        </div>
     </div>
 );
 

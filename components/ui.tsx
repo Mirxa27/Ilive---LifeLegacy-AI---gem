@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { motion, HTMLMotionProps } from 'framer-motion';
 import { cn } from '../utils';
@@ -24,14 +25,14 @@ export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes
 CardContent.displayName = "CardContent";
 
 // --- Button ---
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends HTMLMotionProps<"button"> {
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
   size?: 'default' | 'sm' | 'lg' | 'icon';
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant = 'default', size = 'default', ...props }, ref) => {
   const variants = {
-    default: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-md",
+    default: "bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg",
     destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-md",
     outline: "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
     secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
@@ -40,9 +41,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ classN
   };
   
   const sizes = {
-    default: "h-12 px-6 py-3", // Touch friendly 48px+
-    sm: "h-9 rounded-md px-3",
-    lg: "h-14 rounded-xl px-8 text-lg",
+    default: "h-12 px-6 py-3", 
+    sm: "h-9 rounded-lg px-3",
+    lg: "h-16 rounded-2xl px-10 text-lg",
     icon: "h-12 w-12",
   };
 
@@ -68,7 +69,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       type={type}
       className={cn(
-        "flex h-12 w-full rounded-xl border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-12 w-full rounded-xl border border-input bg-background px-4 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       ref={ref}
@@ -81,11 +82,11 @@ Input.displayName = "Input";
 // --- Page Transition Wrapper ---
 export const PageTransition: React.FC<{ children: React.ReactNode, className?: string }> = ({ children, className }) => (
     <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className={cn("flex-1 overflow-y-auto pb-32 pt-4 px-4 scrollbar-hide w-full max-w-md mx-auto md:max-w-4xl", className)}
+        initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+        exit={{ opacity: 0, y: -10, filter: 'blur(5px)' }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className={cn("flex-1 w-full max-w-5xl mx-auto", className)}
     >
         {children}
     </motion.div>
