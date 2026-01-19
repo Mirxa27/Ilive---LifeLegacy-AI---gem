@@ -69,7 +69,7 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                     connected: true,
                     username: handleInput.startsWith('@') ? handleInput : `@${handleInput}`,
                     permissions: {
-                        autoPost: false,
+                        autoPost: true, // Default to true for the "Agent" experience
                         autoReply: false,
                         mimicStyle: true
                     },
@@ -116,22 +116,22 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                 initial={{ opacity: 0, scale: 0.9, y: 30 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.9, y: 30 }}
-                className="bg-card rounded-[3.5rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] border border-border"
+                className="bg-card rounded-[2.5rem] md:rounded-[3.5rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] border border-border"
             >
                 {/* Header */}
-                <div className="p-10 border-b border-border flex justify-between items-center bg-muted/20 sticky top-0 z-20">
+                <div className="p-6 md:p-10 border-b border-border flex justify-between items-center bg-muted/20 sticky top-0 z-20 shrink-0">
                     <div>
-                        <h2 className="text-3xl font-black font-serif text-foreground flex items-center gap-4 tracking-tighter">
-                            <Globe className="w-8 h-8 text-primary" />
+                        <h2 className="text-2xl md:text-3xl font-black font-serif text-foreground flex items-center gap-3 md:gap-4 tracking-tighter">
+                            <Globe className="w-6 h-6 md:w-8 md:h-8 text-primary" />
                             Synergy Protocol
                         </h2>
-                        <p className="text-sm text-muted-foreground mt-2 font-medium">Link your public footprints to your private digital soul.</p>
+                        <p className="text-xs md:text-sm text-muted-foreground mt-2 font-medium">Link your public footprints to your private digital soul.</p>
                     </div>
-                    <button onClick={onClose} className="p-4 hover:bg-muted rounded-full transition-all text-muted-foreground hover:text-foreground active:scale-90"><X className="w-8 h-8" /></button>
+                    <button onClick={onClose} className="p-3 md:p-4 hover:bg-muted rounded-full transition-all text-muted-foreground hover:text-foreground active:scale-90"><X className="w-6 h-6 md:w-8 md:h-8" /></button>
                 </div>
 
                 {/* Content */}
-                <div className="p-10 overflow-y-auto space-y-6 scrollbar-hide">
+                <div className="p-6 md:p-10 overflow-y-auto space-y-6 scrollbar-hide flex-1">
                     {PLATFORMS.map((platform) => {
                         const conn = connections.find(c => c.platform === platform.id);
                         const isConnected = conn?.connected;
@@ -141,22 +141,22 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                             <motion.div 
                                 layout
                                 key={platform.id} 
-                                className={`border-2 rounded-[2.5rem] overflow-hidden transition-all duration-500 ${isConnected ? 'border-primary/20 bg-primary/5' : 'border-border hover:border-primary/40'}`}
+                                className={`border-2 rounded-[2rem] md:rounded-[2.5rem] overflow-hidden transition-all duration-500 ${isConnected ? 'border-primary/20 bg-primary/5' : 'border-border hover:border-primary/40'}`}
                             >
-                                <div className="p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                                    <div className="flex items-center gap-6">
-                                        <div className={`w-20 h-20 rounded-[1.5rem] flex items-center justify-center shadow-xl shrink-0 ${platform.color} ring-4 ring-white/10`}>
-                                            <platform.icon className="w-10 h-10" />
+                                <div className="p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                                    <div className="flex items-center gap-4 md:gap-6">
+                                        <div className={`w-16 h-16 md:w-20 md:h-20 rounded-[1.5rem] flex items-center justify-center shadow-xl shrink-0 ${platform.color} ring-4 ring-white/10`}>
+                                            <platform.icon className="w-8 h-8 md:w-10 md:h-10" />
                                         </div>
                                         <div>
-                                            <h3 className="font-black text-foreground text-2xl font-serif tracking-tight flex items-center gap-3">
+                                            <h3 className="font-black text-foreground text-xl md:text-2xl font-serif tracking-tight flex items-center gap-3">
                                                 {platform.name}
-                                                {isConnected && <div className="p-1 bg-emerald-500 rounded-full shadow-lg"><Check className="w-3 h-3 text-white stroke-[4]" /></div>}
+                                                {isConnected && <div className="p-1 bg-emerald-500 rounded-full shadow-lg"><Check className="w-2.5 h-2.5 md:w-3 md:h-3 text-white stroke-[4]" /></div>}
                                             </h3>
                                             {isConnected ? (
-                                                <p className="text-sm text-primary font-black uppercase tracking-widest mt-1"> Linked: {conn?.username} </p>
+                                                <p className="text-xs md:text-sm text-primary font-black uppercase tracking-widest mt-1"> Linked: {conn?.username} </p>
                                             ) : (
-                                                <p className="text-sm text-muted-foreground max-w-xs font-medium opacity-70">{platform.description}</p>
+                                                <p className="text-xs md:text-sm text-muted-foreground max-w-xs font-medium opacity-70">{platform.description}</p>
                                             )}
                                         </div>
                                     </div>
@@ -175,7 +175,7 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                                         <button
                                             onClick={() => toggleConnection(platform.id)}
                                             disabled={isLoading || (connecting && connecting !== platform.id)}
-                                            className={`h-14 rounded-2xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl flex items-center justify-center gap-3 ${
+                                            className={`h-12 md:h-14 rounded-2xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl flex items-center justify-center gap-3 ${
                                                 isConnected 
                                                 ? 'bg-card border-2 border-border text-foreground hover:bg-red-50 hover:text-red-600 hover:border-red-100' 
                                                 : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95'
@@ -189,7 +189,7 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                                 <AnimatePresence>
                                     {isConnected && conn && (
                                         <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-primary/10">
-                                            <div className="p-8 space-y-6">
+                                            <div className="p-6 md:p-8 space-y-6">
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                                     {/* Synergy Manifest */}
                                                     <div className="bg-card rounded-2xl border border-border p-6 shadow-sm">
@@ -202,12 +202,13 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                                                     <div className="bg-card rounded-2xl border border-border p-6 shadow-sm space-y-4">
                                                         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground mb-1 flex items-center gap-2"><Shield className="w-3 h-3" /> Privacy Protocol</p>
                                                         <PermissionToggle label="Style Learning" sub="Map linguistic quirks" checked={conn.permissions.mimicStyle} onChange={() => updatePermission(platform.id, 'mimicStyle')} />
-                                                        <PermissionToggle label="Draft Autonomy" sub="Suggest ghost replies" checked={conn.permissions.autoReply} onChange={() => updatePermission(platform.id, 'autoReply')} />
+                                                        <PermissionToggle label="Auto-Drafting" sub="Propose posts from journal" checked={conn.permissions.autoPost} onChange={() => updatePermission(platform.id, 'autoPost')} />
+                                                        <PermissionToggle label="Ghost Reply" sub="Suggest response drafts" checked={conn.permissions.autoReply} onChange={() => updatePermission(platform.id, 'autoReply')} />
                                                     </div>
                                                 </div>
                                                 
                                                 {conn.permissions.autoReply && (
-                                                    <div className="bg-primary/5 p-8 rounded-[2rem] border border-primary/10">
+                                                    <div className="bg-primary/5 p-6 md:p-8 rounded-[2rem] border border-primary/10">
                                                         <div className="flex justify-between items-center mb-6">
                                                             <h4 className="text-[11px] font-black uppercase tracking-[0.3em] text-primary flex items-center gap-2"><Sparkles className="w-4 h-4" /> Real-time Simulation</h4>
                                                             <button onClick={() => setTestMode({ platform: platform.name, isOpen: !testMode.isOpen })} className="text-[10px] font-black uppercase tracking-widest hover:underline">{testMode.isOpen ? 'Close' : 'Launch Simulation'}</button>
@@ -237,8 +238,8 @@ const SocialConnector: React.FC<SocialConnectorProps> = ({ connections = [], onU
                     })}
                 </div>
                 
-                <div className="p-8 border-t border-border bg-muted/20 text-center">
-                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] flex items-center justify-center gap-3">
+                <div className="p-6 md:p-8 border-t border-border bg-muted/20 text-center shrink-0">
+                    <p className="text-[9px] md:text-[10px] font-black text-muted-foreground uppercase tracking-[0.4em] flex items-center justify-center gap-3">
                         <Lock className="w-3.5 h-3.5" /> Local-First Isolation Policy • No Data Leaves This Vault
                     </p>
                 </div>

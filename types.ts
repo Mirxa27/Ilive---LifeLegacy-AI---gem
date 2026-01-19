@@ -163,7 +163,7 @@ export interface LegacySettings {
   isEnabled: boolean;
 }
 
-// Global window type for AI Studio key selection
+// Global window type and JSX Polyfill
 declare global {
   interface AIStudio {
     hasSelectedApiKey: () => Promise<boolean>;
@@ -176,5 +176,42 @@ declare global {
     UnicornStudio?: any;
     Toastify: any;
     VANTA: any;
+    THREE: any;
+  }
+
+  // Legacy JSX global namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      primitive: any;
+      ambientLight: any;
+      pointLight: any;
+      spotLight: any;
+      directionalLight: any;
+      group: any;
+      mesh: any;
+      boxGeometry: any;
+      meshStandardMaterial: any;
+      // Catch-all
+      [elemName: string]: any;
+    }
+  }
+
+  // React 18+ JSX namespace
+  namespace React {
+    namespace JSX {
+      interface IntrinsicElements {
+        primitive: any;
+        ambientLight: any;
+        pointLight: any;
+        spotLight: any;
+        directionalLight: any;
+        group: any;
+        mesh: any;
+        boxGeometry: any;
+        meshStandardMaterial: any;
+        // Catch-all
+        [elemName: string]: any;
+      }
+    }
   }
 }

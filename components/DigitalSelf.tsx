@@ -1,12 +1,13 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { MessageSquare, BrainCircuit, ChevronRight, ScanFace, Sparkles, X, Check, Lock, Globe, BarChart3, Radio, RefreshCw, HeartPulse, Shield, Database, Play, Fingerprint, Zap, ScrollText, Loader2 } from 'lucide-react';
+import { MessageSquare, BrainCircuit, ChevronRight, ScanFace, Sparkles, X, Check, Lock, Globe, BarChart3, Radio, RefreshCw, HeartPulse, Shield, Database, Play, Fingerprint, Zap, ScrollText, Loader2, Edit2 } from 'lucide-react';
 import { UserProfileData, ViewState, TrainingResponse, SoulMetrics } from '../types';
 import StorageService from '../services/storageService';
 import { generateSocialPost, generateSoulManifesto } from '../services/geminiService';
 import AvatarScanner from './AvatarScanner';
 import SocialConnector from './SocialConnector';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Badge } from './ui';
 
 declare var Toastify: any;
 
@@ -81,15 +82,18 @@ const SoulMap: React.FC<{ metrics: SoulMetrics }> = ({ metrics }) => {
     const polygonPath = points.map(p => `${p.x},${p.y}`).join(' ');
 
     return (
-        <div className="relative w-full aspect-square bg-[#020617] rounded-full border border-white/5 flex items-center justify-center p-8 group shadow-[inset_0_0_50px_rgba(0,0,0,0.8)]">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(180,148,31,0.1)_0%,transparent_70%)] opacity-50"></div>
+        <div className="relative w-full aspect-square bg-[#020617] rounded-full border border-white/5 flex items-center justify-center p-8 group shadow-[inset_0_0_80px_rgba(0,0,0,1)] overflow-hidden">
+            {/* Holographic Effects */}
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(180,148,31,0.1)_0%,transparent_60%)] opacity-60 animate-pulse-slow"></div>
+            <div className="absolute top-0 left-0 w-full h-full bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.05]"></div>
             
-            <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_15px_rgba(180,148,31,0.3)] overflow-visible">
-                {/* Grid Rings */}
-                {[20, 30, 40].map(r => (
-                    <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#334155" strokeWidth="0.2" strokeDasharray="2 2" />
-                ))}
-                
+            <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_25px_rgba(180,148,31,0.4)] overflow-visible">
+                {/* Rotating Rings */}
+                <g className="origin-center animate-spin-slow" style={{ opacity: 0.2 }}>
+                    <circle cx="50" cy="50" r="30" fill="none" stroke="#B4941F" strokeWidth="0.1" strokeDasharray="1, 3" />
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="#B4941F" strokeWidth="0.1" strokeDasharray="4, 4" />
+                </g>
+
                 {/* Axes */}
                 <line x1="50" y1="10" x2="50" y2="90" stroke="#334155" strokeWidth="0.2" />
                 <line x1="10" y1="50" x2="90" y2="50" stroke="#334155" strokeWidth="0.2" />
@@ -98,13 +102,13 @@ const SoulMap: React.FC<{ metrics: SoulMetrics }> = ({ metrics }) => {
                 <motion.polygon
                     points={polygonPath}
                     fill="url(#soulGradient)"
-                    fillOpacity="0.4"
+                    fillOpacity="0.6"
                     stroke="#F9F1D8"
-                    strokeWidth="1"
+                    strokeWidth="0.5"
                     initial={{ scale: 0, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ duration: 1.2, ease: "backOut" }}
-                    className="drop-shadow-[0_0_10px_rgba(249,241,216,0.5)]"
+                    className="drop-shadow-[0_0_15px_rgba(249,241,216,0.6)]"
                 />
                 
                 {/* Vertices */}
@@ -113,6 +117,7 @@ const SoulMap: React.FC<{ metrics: SoulMetrics }> = ({ metrics }) => {
                         <motion.circle 
                             cx={p.x} cy={p.y} r="1.5" fill="#B4941F" 
                             initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5 + i * 0.1 }}
+                            className="drop-shadow-[0_0_5px_#B4941F]"
                         />
                         <text x={p.x} y={p.y > 50 ? p.y + 8 : p.y - 6} fontSize="3" fill="#94a3b8" textAnchor="middle" className="font-mono font-bold uppercase tracking-wider">{p.label}</text>
                     </g>
@@ -140,6 +145,10 @@ const DigitalSelf: React.FC<DigitalSelfProps> = ({ userProfile, onNavigate, onSa
     const [ghostPost, setGhostPost] = useState<string>('');
     const [ghostLoading, setGhostLoading] = useState(false);
     const [manifestoLoading, setManifestoLoading] = useState(false);
+    
+    // Manifesto Editing
+    const [isEditingManifesto, setIsEditingManifesto] = useState(false);
+    const [editedManifesto, setEditedManifesto] = useState('');
 
     useEffect(() => {
         setResponses(StorageService.Persona.getAllResponses());
@@ -196,28 +205,28 @@ const DigitalSelf: React.FC<DigitalSelfProps> = ({ userProfile, onNavigate, onSa
 
             <AnimatePresence>
                 {activePhase && (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-slate-950/98 backdrop-blur-3xl flex flex-col items-center justify-center p-6">
-                        <div className="max-w-2xl w-full bg-slate-900 border border-white/10 rounded-[3rem] p-12 relative shadow-2xl overflow-hidden flex flex-col">
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-slate-950/98 backdrop-blur-3xl flex flex-col items-center justify-center p-4 md:p-6 overflow-y-auto">
+                        <div className="max-w-2xl w-full bg-slate-900 border border-white/10 rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-12 relative shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh]">
                              <div className="absolute top-0 left-0 w-full h-1 bg-white/5">
                                 <div className="h-full bg-legacy-gold transition-all duration-500" style={{ width: `${((currentPromptIdx + 1) / activePhase.prompts.length) * 100}%` }}></div>
                              </div>
-                             <button onClick={() => setTrainingMode(null)} className="absolute top-8 right-8 text-slate-500 hover:text-white transition-colors p-2"><X className="w-8 h-8" /></button>
-                             <span className="bg-primary/20 text-primary text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-[0.2em] border border-primary/30 w-fit mb-8">{activePhase.title}</span>
-                             <h2 className="text-3xl md:text-4xl font-bold text-white font-serif leading-tight mb-10 tracking-tight">{activePhase.prompts[currentPromptIdx].text}</h2>
+                             <button onClick={() => setTrainingMode(null)} className="absolute top-6 right-6 md:top-8 md:right-8 text-slate-500 hover:text-white transition-colors p-2"><X className="w-6 h-6 md:w-8 md:h-8" /></button>
+                             <span className="bg-primary/20 text-primary text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-[0.2em] border border-primary/30 w-fit mb-6 md:mb-8">{activePhase.title}</span>
+                             <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold text-white font-serif leading-tight mb-8 md:mb-10 tracking-tight">{activePhase.prompts[currentPromptIdx].text}</h2>
                              <textarea 
                                 value={answer} 
                                 onChange={(e) => setAnswer(e.target.value)} 
                                 placeholder="Express your unfiltered consciousness..." 
-                                className="w-full flex-1 min-h-[200px] bg-white/5 border border-white/10 rounded-[2rem] p-8 text-xl text-white outline-none font-serif italic mb-10 focus:ring-4 focus:ring-primary/10 transition-all" 
+                                className="w-full flex-1 min-h-[150px] md:min-h-[200px] bg-white/5 border border-white/10 rounded-[2rem] p-6 md:p-8 text-lg md:text-xl text-white outline-none font-serif italic mb-8 md:mb-10 focus:ring-4 focus:ring-primary/10 transition-all" 
                              />
                              <div className="flex flex-col sm:flex-row justify-between items-center gap-6">
                                 <div className="flex items-center gap-2 text-slate-500">
                                     <Shield className="w-4 h-4 text-emerald-500" />
                                     <span className="text-[10px] font-bold uppercase tracking-widest">End-to-End Encryption</span>
                                 </div>
-                                <button onClick={handleSaveAnswer} disabled={!answer.trim()} className="w-full sm:w-auto bg-primary text-primary-foreground h-16 px-10 rounded-2xl font-black shadow-2xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3">
+                                <button onClick={handleSaveAnswer} disabled={!answer.trim()} className="w-full sm:w-auto bg-primary text-primary-foreground h-14 md:h-16 px-8 md:px-10 rounded-2xl font-black shadow-2xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3 text-sm uppercase tracking-widest">
                                     {currentPromptIdx === activePhase.prompts.length - 1 ? 'Archive Module' : 'Commit Logic'}
-                                    <ChevronRight className="w-6 h-6" />
+                                    <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
                                 </button>
                              </div>
                         </div>
@@ -225,39 +234,67 @@ const DigitalSelf: React.FC<DigitalSelfProps> = ({ userProfile, onNavigate, onSa
                 )}
             </AnimatePresence>
 
-            <header className="mb-14 flex flex-col md:flex-row justify-between items-end gap-8">
+            <header className="mb-10 md:mb-14 flex flex-col md:flex-row justify-between items-start md:items-end gap-6 pt-6">
                 <div>
-                    <h1 className="text-6xl md:text-7xl font-black text-foreground font-serif tracking-tighter">Digital Soul</h1>
-                    <p className="text-muted-foreground mt-3 text-xl font-light">The architecture of your interactive eternity.</p>
+                    <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-foreground font-serif tracking-tighter">Digital Soul</h1>
+                    <p className="text-muted-foreground mt-3 text-lg sm:text-xl font-light">The architecture of your interactive eternity.</p>
                 </div>
-                <div className="flex bg-muted p-1.5 rounded-[1.5rem] border border-border shadow-inner">
-                    <button onClick={() => setActiveMaturityTab('radar')} className={`px-8 py-3 rounded-[1.2rem] text-xs font-black uppercase tracking-[0.2em] transition-all ${activeMaturityTab === 'radar' ? 'bg-background shadow-lg text-primary' : 'text-muted-foreground'}`}>Soul Map</button>
-                    <button onClick={() => setActiveMaturityTab('ghost')} className={`px-8 py-3 rounded-[1.2rem] text-xs font-black uppercase tracking-[0.2em] transition-all ${activeMaturityTab === 'ghost' ? 'bg-background shadow-lg text-primary' : 'text-muted-foreground'}`}>Social Mirror</button>
+                <div className="flex bg-muted p-1.5 rounded-[1.5rem] border border-border shadow-inner w-full md:w-auto">
+                    <button onClick={() => setActiveMaturityTab('radar')} className={`flex-1 md:flex-none px-6 md:px-8 py-3 rounded-[1.2rem] text-xs font-black uppercase tracking-[0.2em] transition-all ${activeMaturityTab === 'radar' ? 'bg-background shadow-lg text-primary' : 'text-muted-foreground'}`}>Soul Map</button>
+                    <button onClick={() => setActiveMaturityTab('ghost')} className={`flex-1 md:flex-none px-6 md:px-8 py-3 rounded-[1.2rem] text-xs font-black uppercase tracking-[0.2em] transition-all ${activeMaturityTab === 'ghost' ? 'bg-background shadow-lg text-primary' : 'text-muted-foreground'}`}>Social Mirror</button>
                 </div>
             </header>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
                 <div className="lg:col-span-4 space-y-10 order-2 lg:order-1">
                     {activeMaturityTab === 'radar' ? (
-                        <div className="bg-card rounded-[3rem] p-10 border border-border relative overflow-hidden animate-fade-in shadow-card">
+                        <div className="bg-card rounded-[3rem] p-10 border border-border relative overflow-hidden animate-fade-in shadow-card group hover:shadow-2xl transition-all">
                             <h3 className="text-xs font-black uppercase tracking-[0.3em] text-muted-foreground mb-8 flex items-center gap-3"><BarChart3 className="w-5 h-5" /> Neural Geometry</h3>
                             <SoulMap metrics={metrics} />
                             <div className="mt-12 space-y-6">
                                 {userProfile.personality?.soulManifesto ? (
                                     <div className="p-6 bg-primary/5 rounded-[2rem] border border-primary/10 relative overflow-hidden group">
                                         <ScrollText className="absolute -bottom-4 -right-4 w-20 h-20 text-primary opacity-5 group-hover:opacity-10 transition-opacity" />
-                                        <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-3">Legacy Manifest</h4>
-                                        <p className="text-xs text-muted-foreground leading-relaxed italic line-clamp-4 font-serif">"{userProfile.personality.soulManifesto}"</p>
-                                        <button onClick={() => handleGenerateManifesto()} className="mt-4 text-[9px] font-black text-primary uppercase tracking-widest flex items-center gap-1 hover:underline">
-                                            {manifestoLoading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                                            Regenerate Identity
-                                        </button>
+                                        <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-3 flex justify-between items-center">
+                                            Legacy Manifest
+                                            {!isEditingManifesto && (
+                                                <button onClick={() => { setIsEditingManifesto(true); setEditedManifesto(userProfile.personality?.soulManifesto || ''); }} className="text-muted-foreground hover:text-primary p-1 rounded-full hover:bg-primary/10 transition-colors"><Edit2 className="w-3 h-3" /></button>
+                                            )}
+                                        </h4>
+                                        
+                                        {isEditingManifesto ? (
+                                            <div className="space-y-3">
+                                                <textarea 
+                                                    value={editedManifesto} 
+                                                    onChange={(e) => setEditedManifesto(e.target.value)} 
+                                                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs leading-relaxed font-serif italic outline-none focus:ring-2 focus:ring-primary/20"
+                                                    rows={6}
+                                                />
+                                                <div className="flex justify-end gap-2">
+                                                    <button onClick={() => setIsEditingManifesto(false)} className="text-[10px] font-bold text-muted-foreground hover:text-foreground">Cancel</button>
+                                                    <button onClick={() => {
+                                                        onSave({ ...userProfile, personality: { ...userProfile.personality!, soulManifesto: editedManifesto } });
+                                                        setIsEditingManifesto(false);
+                                                        if (typeof Toastify !== 'undefined') Toastify({ text: "Manifesto Updated", style: { background: "#10b981" } }).showToast();
+                                                    }} className="text-[10px] font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-lg hover:bg-primary hover:text-white transition-all">Save</button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-muted-foreground leading-relaxed italic line-clamp-4 font-serif">"{userProfile.personality.soulManifesto}"</p>
+                                        )}
+                                        
+                                        {!isEditingManifesto && (
+                                            <button onClick={() => handleGenerateManifesto()} className="mt-4 text-[9px] font-black text-primary uppercase tracking-widest flex items-center gap-1 hover:underline">
+                                                {manifestoLoading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                                Regenerate Identity
+                                            </button>
+                                        )}
                                     </div>
                                 ) : (
                                     <button 
                                         onClick={handleGenerateManifesto} 
                                         disabled={responses.length < 5 || manifestoLoading}
-                                        className="w-full py-5 rounded-2xl bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-legacy-gold transition-colors disabled:opacity-50"
+                                        className="w-full py-5 rounded-2xl bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-legacy-gold transition-colors disabled:opacity-50 shadow-xl"
                                     >
                                         {manifestoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScrollText className="w-4 h-4" />}
                                         Generate Identity Manifesto
@@ -312,7 +349,7 @@ const DigitalSelf: React.FC<DigitalSelfProps> = ({ userProfile, onNavigate, onSa
                                         <BrainCircuit className="w-40 h-40" />
                                     </div>
                                     <div className="flex justify-between items-start mb-8 relative z-10">
-                                        <span className="text-[11px] font-black uppercase tracking-[0.3em] text-muted-foreground">Block 0{i+1}</span>
+                                        <Badge variant={completed === total ? 'success' : 'default'} className="rounded-lg">Block 0{i+1}</Badge>
                                         {completed === total ? (
                                             <div className="bg-emerald-500 text-white p-2 rounded-full">
                                                 <Check className="w-5 h-5 stroke-[4]" />
@@ -336,23 +373,23 @@ const DigitalSelf: React.FC<DigitalSelfProps> = ({ userProfile, onNavigate, onSa
                         })}
                     </div>
 
-                    <div className="bg-gradient-to-br from-slate-900 via-slate-950 to-black rounded-[4rem] p-16 text-white relative overflow-hidden shadow-2xl group cursor-pointer border border-white/5" onClick={() => onNavigate(ViewState.ECHO_CHAMBER)}>
+                    <div className="bg-gradient-to-br from-slate-900 via-slate-950 to-black rounded-[2.5rem] md:rounded-[4rem] p-8 md:p-16 text-white relative overflow-hidden shadow-2xl group cursor-pointer border border-white/5" onClick={() => onNavigate(ViewState.ECHO_CHAMBER)}>
                         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/10 rounded-full blur-[150px] -translate-y-1/2 translate-x-1/2 opacity-50 group-hover:opacity-80 transition-opacity"></div>
-                        <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-16">
+                        <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-10 md:gap-16">
                             <div className="max-w-lg text-center lg:text-left">
-                                <div className="inline-flex items-center gap-3 bg-white/5 px-6 py-2.5 rounded-full text-[11px] font-black uppercase tracking-[0.3em] mb-10 border border-white/10 shadow-xl">
+                                <div className="inline-flex items-center gap-3 bg-white/5 px-6 py-2.5 rounded-full text-[11px] font-black uppercase tracking-[0.3em] mb-8 md:mb-10 border border-white/10 shadow-xl">
                                     <div className="w-2 h-2 bg-legacy-gold rounded-full animate-pulse"></div> 
                                     Internal Resonance Active
                                 </div>
-                                <h3 className="text-6xl font-black font-serif mb-8 text-legacy-gold tracking-tighter">Echo Chamber</h3>
-                                <p className="text-slate-400 text-2xl leading-relaxed font-light italic opacity-95">Engage in a closed-loop dialogue with your current persona to test fidelity.</p>
-                                <button className="mt-14 bg-white text-slate-900 px-14 py-6 rounded-2xl font-black text-xl shadow-2xl hover:bg-legacy-gold hover:text-white transition-all flex items-center gap-5 mx-auto lg:mx-0 active:scale-95 group">
+                                <h3 className="text-4xl md:text-6xl font-black font-serif mb-6 md:mb-8 text-legacy-gold tracking-tighter">Echo Chamber</h3>
+                                <p className="text-slate-400 text-lg md:text-2xl leading-relaxed font-light italic opacity-95">Engage in a closed-loop dialogue with your current persona to test fidelity.</p>
+                                <button className="mt-10 md:mt-14 bg-white text-slate-900 px-10 md:px-14 py-5 md:py-6 rounded-2xl font-black text-lg md:text-xl shadow-2xl hover:bg-legacy-gold hover:text-white transition-all flex items-center gap-5 mx-auto lg:mx-0 active:scale-95 group">
                                     Launch Mirror 
-                                    <ChevronRight className="w-7 h-7 group-hover:translate-x-2 transition-transform" />
+                                    <ChevronRight className="w-6 h-6 md:w-7 md:h-7 group-hover:translate-x-2 transition-transform" />
                                 </button>
                             </div>
-                            <div className="w-64 h-64 rounded-[4rem] bg-white/5 flex items-center justify-center border border-white/10 animate-float relative">
-                                <MessageSquare className="w-24 h-24 text-legacy-gold relative z-10" />
+                            <div className="w-48 h-48 md:w-64 md:h-64 rounded-[4rem] bg-white/5 flex items-center justify-center border border-white/10 animate-float relative shrink-0">
+                                <MessageSquare className="w-20 h-20 md:w-24 md:h-24 text-legacy-gold relative z-10" />
                             </div>
                         </div>
                     </div>

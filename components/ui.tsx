@@ -24,8 +24,33 @@ export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes
 ));
 CardContent.displayName = "CardContent";
 
+// --- Badge ---
+interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: 'default' | 'secondary' | 'outline' | 'destructive' | 'success' | 'warning';
+}
+
+export const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(({ className, variant = 'default', ...props }, ref) => {
+  const variants = {
+    default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+    secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+    outline: "text-foreground",
+    destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
+    success: "border-transparent bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25",
+    warning: "border-transparent bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25",
+  };
+
+  return (
+    <div ref={ref} className={cn(
+      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+      variants[variant],
+      className
+    )} {...props} />
+  );
+});
+Badge.displayName = "Badge";
+
 // --- Button ---
-interface ButtonProps extends HTMLMotionProps<"button"> {
+interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
   size?: 'default' | 'sm' | 'lg' | 'icon';
 }
@@ -47,8 +72,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ classN
     icon: "h-12 w-12",
   };
 
+  const MotionButton = motion.button as any;
+
   return (
-    <motion.button
+    <MotionButton
       whileTap={{ scale: 0.95 }}
       ref={ref}
       className={cn(
@@ -80,14 +107,17 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 Input.displayName = "Input";
 
 // --- Page Transition Wrapper ---
-export const PageTransition: React.FC<{ children: React.ReactNode, className?: string }> = ({ children, className }) => (
-    <motion.div
-        initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, y: -10, filter: 'blur(5px)' }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className={cn("flex-1 w-full max-w-5xl mx-auto", className)}
-    >
-        {children}
-    </motion.div>
-);
+export const PageTransition: React.FC<{ children: React.ReactNode, className?: string }> = ({ children, className }) => {
+    const MotionDiv = motion.div as any;
+    return (
+        <MotionDiv
+            initial={{ opacity: 0, y: 10, filter: 'blur(5px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -10, filter: 'blur(5px)' }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className={cn("flex-1 w-full max-w-5xl mx-auto", className)}
+        >
+            {children}
+        </MotionDiv>
+    );
+};
