@@ -523,13 +523,13 @@ export const generate3DAvatarFromImage = async (base64Image: string): Promise<st
 
         // Updated to known stable demo models
         if (json.gender === 'female') {
-            return "https://models.readyplayer.me/64f0265276a02958047975c7.glb"; 
+            return "https://models.readyplayer.me/63ac697c8d4557e5054cf4d9.glb"; 
         } else {
-            return "https://models.readyplayer.me/64f0263b76a02958047975b3.glb"; 
+            return "https://models.readyplayer.me/63ac69548d4557e5054cf460.glb"; 
         }
     } catch (e) {
         // Fallback (Updated)
-        return "https://models.readyplayer.me/64f0263b76a02958047975b3.glb";
+        return "https://models.readyplayer.me/63ac69548d4557e5054cf460.glb";
     }
 };
 

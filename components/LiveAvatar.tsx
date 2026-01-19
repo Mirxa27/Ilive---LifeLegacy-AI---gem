@@ -16,8 +16,8 @@ import * as THREE from 'three';
 declare var Toastify: any;
 
 // --- CONSTANTS ---
-// Updated to a known stable demo model ID (Business Male) to fix 404s
-const DEFAULT_AVATAR = "https://models.readyplayer.me/64f0263b76a02958047975b3.glb"; 
+// Updated to a known stable demo model ID (Generic Masculine) to fix 404s
+const DEFAULT_AVATAR = "https://models.readyplayer.me/634f664082c3c242e2069792.glb"; 
 const RPM_SUBDOMAIN = "demo"; // Replace with your RPM subdomain for production
 
 // --- 3D AVATAR COMPONENT ---
